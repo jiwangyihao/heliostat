@@ -1,0 +1,1392 @@
+diff --git a/cmake/model_libs.cmake b/cmake/model_libs.cmake
+index 9b091e6..717de6f 100644
+--- a/cmake/model_libs.cmake
++++ b/cmake/model_libs.cmake
+@@ -483,7 +483,8 @@ add_library(model_deepseek41 STATIC src/models/deepseek41/adapter.cpp src/models
+   src/models/deepseek41/session_state.cpp src/models/deepseek41/session_step.cpp src/models/deepseek41/layer_ops.cpp
+   src/models/deepseek41/ops_kernels.cpp src/models/deepseek41/ops_kernels_attn.cpp src/models/deepseek41/ops_kernels_routed.cpp src/models/deepseek41/prompt_host.cpp src/models/deepseek41/ops.cu
+   src/models/deepseek41/prefill.cpp src/models/deepseek41/prefill_ffn.cpp src/models/deepseek41/prefill_ffn_ahead.cpp src/models/deepseek41/prefill_ffn_cpu.cpp src/models/deepseek41/prefill_ffn_stq.cpp src/models/deepseek41/stq_peer_prefill.cpp src/models/deepseek41/prefill_ffn.cu src/models/deepseek41/attn_batch.cpp src/models/deepseek41/attn_dense.cu
+-  src/models/deepseek41/dspark.cpp src/models/deepseek41/dspark_load.cpp src/models/deepseek41/dspark_run.cpp src/models/deepseek41/dspark_kernels.cu src/models/deepseek41/dspark_moe.cu src/models/deepseek41/dspark_markov.cu)
++  src/models/deepseek41/dspark.cpp src/models/deepseek41/dspark_load.cpp src/models/deepseek41/dspark_run.cpp src/models/deepseek41/dspark_kernels.cu src/models/deepseek41/dspark_moe.cu src/models/deepseek41/dspark_markov.cu
++  src/models/deepseek41/proj_edit.cpp src/models/deepseek41/proj_edit.cu)
+ target_include_directories(model_deepseek41 PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src PRIVATE ${_gpu_include_directories} ${CMAKE_CURRENT_SOURCE_DIR}/src/program/tokenizer)
+ target_link_libraries(model_deepseek41 PUBLIC adapter_bank model tokenizer serve_shared deepseek41_kernels deepseek41_attn deepseek41_vision expert_tier tiers mmq peer_share session_core kernels core ${_gpu_runtime_target})
+ endif()
+diff --git a/data/flags.toml b/data/flags.toml
+index f93ca57..8c868dd 100644
+--- a/data/flags.toml
++++ b/data/flags.toml
+@@ -256,6 +256,8 @@ draft-vocab.doc = {type = "file or `none`", default = "Inkling 2 Mini: the shipp
+ draft-experts.flag = {value = "N", type = "int", default = 32, models = ["deepseek41", "ernie55"]}
+ draft-experts.help = "a DSpark drafter's experts per stage, by model (docs/configuration): one that keeps\nthe N most routed by the shipped ranking takes 32, 64, 96 or 128 (default {default}; 0 = all);\none that caches hot experts on the main card takes its slots, 0 to 128 (more is 128;\ndefault and any negative N: sized by the card's free VRAM)"
+ draft-experts.doc = {type = "DeepSeek: 32, 64, 96, 128, or 0; ERNIE-5.5-Flash: 0 to 128", default = "DeepSeek 32; ERNIE-5.5-Flash sized by the main card's free VRAM", text = "DeepSeek and ERNIE-5.5-Flash. DeepSeek: experts each drafter stage keeps (`0` = all 128). ERNIE-5.5-Flash: hot drafter experts each stage caches on the main card (`0`: none; a larger value is 128; a negative one is the default)."}
++proj-edit.flag = {value = "FILE", type = "string", models = ["deepseek41"], by_hand = true}
++proj-edit.help = "runtime rank-r output-projection edit (.npz or .safetensors) applied\nin FP32 after attn_output_b and ffn_down_shexp (zero disk mutation)"
+ relaxed-drafting.flag = {value = "[P]", form = "optional", type = "custom", models = ["qwen4exp"]}
+ relaxed-drafting.help = "sampled requests keep a draft the target gives probability >= P even when\nthe target's own draw differs: faster, but NOT the exact sampling distribution\n(docs/precision/qwen38-flash-next.md#relaxed-drafting).\nP in (0, 1]; lower is faster and further from exact; the flag alone = 0.5.  Tool calls,\ncontrol tokens, logit_bias and greedy requests stay exact.  Default off (exact)"
+ relaxed-drafting.doc = {type = "`true` or 0 to 1", default = "off", text = "Flash-Next only. **Changes output.** Under sampling, keeps a draft the model gives probability P or more. Greedy, `logit_bias`, JSON and tool calls stay exact. [precision](../precision/qwen38-flash-next.md#relaxed-drafting)"}
+diff --git a/docs/configuration/basalt_config.schema.json b/docs/configuration/basalt_config.schema.json
+index 91f395a..85dba23 100644
+--- a/docs/configuration/basalt_config.schema.json
++++ b/docs/configuration/basalt_config.schema.json
+@@ -209,6 +209,7 @@
+     "dmtp-weights": {"enum": ["bf16", "nvfp4"], "description": "the dmtp drafter's projections: nvfp4 (default) or bf16 (an A/B arm)"},
+     "draft-vocab": {"type": ["string", "number"], "description": "The token list the drafter's head scores. Inkling 2 Mini and Mistral 5 Nano: a text list of ids (the DFlash 2 drafter's, the MTP block's), `none` scores the whole vocabulary. Qwen4-35B-A3B: int32 ids (the converter's `--draft-vocab` form, checked at start) in place of the pack's `mtp/draft_vocab`; a head that scores the whole vocabulary refuses it. [drafting](../models/qwen4-35b-a3b.md#drafting)"},
+     "draft-experts": {"type": ["string", "number"], "description": "DeepSeek and ERNIE-5.5-Flash. DeepSeek: experts each drafter stage keeps (`0` = all 128). ERNIE-5.5-Flash: hot drafter experts each stage caches on the main card (`0`: none; a larger value is 128; a negative one is the default)."},
++    "proj-edit": {"type": ["string", "number"], "description": "runtime rank-r output-projection edit (.npz or .safetensors) applied in FP32 after attn_output_b and ffn_down_shexp (zero disk mutation)"},
+     "relaxed-drafting": {"type": ["boolean", "string", "number"], "description": "Flash-Next only. **Changes output.** Under sampling, keeps a draft the model gives probability P or more. Greedy, `logit_bias`, JSON and tool calls stay exact. [precision](../precision/qwen38-flash-next.md#relaxed-drafting)"},
+     "route-tail-skip": {"type": ["boolean", "string", "number"], "description": "Flash-Next, Qwen4-35B-A3B, DeepSeek, Hy4-flash and ERNIE-5.5-Flash. **Changes output.** Skips experts no GPU holds when they rank R or lower in every window entry; alone, R is k-1. Flash-Next and Qwen4-35B-A3B: needs the device MoE tail. [precision](../precision/qwen38-flash-next.md#lossy-routing-flags)"},
+     "route-prior": {"type": ["boolean", "string", "number"], "description": "Flash-Next, Qwen4-35B-A3B, DeepSeek, Hy4-flash and ERNIE-5.5-Flash. **Changes output.** Adds LAMBDA to held experts' router scores; alone, LAMBDA is 0.5 (DeepSeek 0.1, Hy4-flash 0.01, ERNIE-5.5-Flash 0.05). Flash-Next and Qwen4-35B-A3B: needs the device MoE tail. [precision](../precision/qwen38-flash-next.md#lossy-routing-flags)"},
+diff --git a/include/basalt/model/adapter.hpp b/include/basalt/model/adapter.hpp
+index 3ab6975..7d39ea2 100644
+--- a/include/basalt/model/adapter.hpp
++++ b/include/basalt/model/adapter.hpp
+@@ -129,6 +129,7 @@ struct LoadRequest {
+     bool mmap_experts = false;        ///< --mmap-experts: keep VRAM homes pinned, back off-card experts via mmap
+     std::string kv;                   ///< --kv: the KV storage as the model names it, checked by its flags (empty: default)
+     std::string ple_io = "direct";    ///< --ple-io: n-gram table read mode ("direct" or "ram")
++    std::string proj_edit;            ///< runtime rank-r output-projection edit path (empty: off)
+     int64_t ple_row_cache = 1048576;  ///< --ple-row-cache: fetched n-gram rows (0: off)
+     RopeFlags rope;                   ///< the rope scaling flags, for a model that takes them (rope_flags.hpp)
+     RouteFlags route;                 ///< the lossy routing flags, for a model that takes them (route_flags.hpp)
+diff --git a/include/basalt/model/flag_table.inc b/include/basalt/model/flag_table.inc
+index 5a6e25a..f92311d 100644
+--- a/include/basalt/model/flag_table.inc
++++ b/include/basalt/model/flag_table.inc
+@@ -1,5 +1,5 @@
+ // Written by tools/flags/gen.py from data/flags.toml: edit the table and run it again.
+-// table sha256 ca452546998172d2590c4043d09424f752a3901af292ed8679bd97acfee0e7e7
++// table sha256 7dc95f36c1bc6a7b20fa3857b748843ceb04be8cd9488b9e3a75202ef722045d
+ // models sha256 8da994fe0592292e7c7495e7cb43c620003b2486c91f23dd4f61484972a11b07
+ //
+ // BASALT_FLAG(id, name, kind, common, eq, models, min_models, min, choices, error, area)
+@@ -112,6 +112,7 @@ BASALT_FLAG(prefill, "--prefill", Custom, false, false, 0x1, 0x0, 0, "", "", "ba
+ BASALT_FLAG(prefill_cpu_share, "--prefill-cpu-share", F64, false, false, 0x1, 0x0, 0, "", "", "basalt")
+ BASALT_FLAG(prefill_until, "--prefill-until", I64, false, false, 0x1, 0x0, 0, "", "", "basalt")
+ BASALT_FLAG(profile, "--profile", Switch, false, false, 0x1, 0x0, 0, "", "", "basalt")
++BASALT_FLAG(proj_edit, "--proj-edit", String, false, false, 0x2, 0x0, 0, "", "", "basalt")
+ BASALT_FLAG(prompt_cache, "--prompt-cache", Int, true, false, 0x0, 0x7ff, 0, "", "", "basalt")
+ BASALT_FLAG(prompt_cache_every, "--prompt-cache-every", I64, false, false, 0x401, 0x7ff, 0, "", "", "basalt")
+ BASALT_FLAG(prompt_cache_root, "--prompt-cache-root", I64, true, false, 0x0, 0x7ff, 0, "", "", "basalt")
+diff --git a/include/basalt/program/options.hpp b/include/basalt/program/options.hpp
+index 5da857c..761c26d 100644
+--- a/include/basalt/program/options.hpp
++++ b/include/basalt/program/options.hpp
+@@ -71,6 +71,7 @@ struct CommonOptions {
+     /// --ple-io direct|ram: how the n-gram table is read (direct = unbuffered SSD reads, ram = memory-mapped in RAM),
+     /// for the models with an n-gram table
+     std::string ple_io = model::flag_default::ple_io;
++    std::string proj_edit;             ///< --proj-edit FILE: runtime rank-r output-projection edit (.npz or .safetensors)
+     int64_t engram_cache_rows = model::flag_default::ple_row_cache;
+     bool ple_io_given = false;        ///< Explicit --ple-io suppresses automatic selection.
+     int diag_rows = model::flag_default::diag_rows;
+diff --git a/src/models/deepseek41/adapter.cpp b/src/models/deepseek41/adapter.cpp
+index bcce941..a9fb74d 100644
+--- a/src/models/deepseek41/adapter.cpp
++++ b/src/models/deepseek41/adapter.cpp
+@@ -17,6 +17,7 @@
+ #include "models/deepseek41/dspark.hpp"
+ #include "models/deepseek41/meta.hpp"
+ #include "models/deepseek41/model.hpp"
++#include "models/deepseek41/proj_edit.hpp"
+ 
+ #include <cuda_runtime.h>
+ 
+@@ -89,6 +90,10 @@ public:
+             o.engram_cache_rows = value.number;
+             return true;
+         }
++        if (row.id == model::Flag::proj_edit) {
++            o.proj_edit = value.text;
++            return true;
++        }
+         if (row.id != model::Flag::draft_experts) return false;
+         o.draft_experts = (int) value.number;
+         return true;
+@@ -133,6 +138,19 @@ public:
+         const core::Json* kv = meta ? file.meta().get("gguf_kv") : nullptr;
+         const core::Json* geo = meta ? file.meta().get("geometry") : nullptr;
+         const core::Json* used = geo ? geo->get("expert_used_count") : nullptr;
++        if (!o.proj_edit.empty()) {
++            const core::Json* nl = geo ? geo->get("block_count") : nullptr;
++            const core::Json* ne = geo ? geo->get("embedding_length") : nullptr;
++            const int exp_layers = nl ? (int) nl->num() : 0;
++            const int exp_embd = ne ? (int) ne->num() : 0;
++            ProjEditHost pe;
++            std::string perr;
++            if (!load_proj_edit(o.proj_edit, exp_layers, exp_embd, pe, perr)) {
++                basalt::log::error("basalt deepseek41", "--proj-edit %s: %s", o.proj_edit.c_str(), perr.c_str());
++                return 2;
++            }
++            o.lossy.push_back({"--proj-edit", "--proj-edit: runtime output-projection edit active (changes model output)"});
++        }
+         if (const std::optional<int> c = model::finish_route_flags(o, used ? (int) used->num() : 0, kRoutePriorBare, "basalt deepseek41"))
+             return c;
+         if (!meta) return std::nullopt;
+diff --git a/src/models/deepseek41/attn_batch.cpp b/src/models/deepseek41/attn_batch.cpp
+index c40e349..3337c43 100644
+--- a/src/models/deepseek41/attn_batch.cpp
++++ b/src/models/deepseek41/attn_batch.cpp
+@@ -305,6 +305,7 @@ private:
+         ctx_.run(p, stream);
+         mmq::quantize(oa_, nullptr, xq_, ob->type, kAttnGroups * kAttnOutRank, kAttnGroups * kAttnOutRank, S, stream);
+         gemm(ob, kAttnEmbd, kAttnGroups * kAttnOutRank, xq_, S, out, stream);
++        m_.apply_proj_edit(il, ProjEditSite::AttnWoB, out, S, stream);
+         adapt(il, {{At::Out, out}}, oa_, S, stream);
+         adapt(il, {{At::OutAfter, out}}, out, S, stream);
+         return true;
+diff --git a/src/models/deepseek41/model.cpp b/src/models/deepseek41/model.cpp
+index 58c31ec..ce649cc 100644
+--- a/src/models/deepseek41/model.cpp
++++ b/src/models/deepseek41/model.cpp
+@@ -128,6 +128,12 @@ void DsModel::clear_shared_prefill() const {
+ }
+ 
+ DsModel::~DsModel() {
++    for (size_t c = 0; c < proj_edit_.d_bases.size(); ++c) {
++        if (!proj_edit_.d_bases[c]) continue;
++        core::OnDevice here(proj_edit_.devices[c]);
++        cudaFree(proj_edit_.d_bases[c]);
++        proj_edit_.d_bases[c] = nullptr;
++    }
+     clear_shared_prefill();
+     if (vhead_proxy_ || vhead_ws_) {
+         core::OnDevice here(card_device(head_card()));
+@@ -830,6 +836,8 @@ model::Result DsModel::plan(const model::LoadRequest& req, core::LoadPlan& reads
+     req_ = nullptr;   // the request is the caller's: only the hooks above read it, through this pointer
+     if (!split_ok) return {model::Status::Error, "deepseek41: " + err};
+     if (!load(reads, req.ple_io == "ram", err)) return {model::Status::Error, "deepseek41: " + err};
++    if (!req.proj_edit.empty() && !load_proj_edit_device(req.proj_edit, err))
++        return {model::Status::Error, "deepseek41: " + err};
+     for (int c = 0; adapters() != nullptr && c < cards(); ++c) {
+         core::OnDevice here(card_device(c));
+         if (!bank_.upload(err) || !bank_.holds(0, g.n_layers, true, err)) return {model::Status::Error, "deepseek41: " + err};
+@@ -984,5 +992,75 @@ model::Result DsModel::attach(const model::LoadRequest&, std::vector<std::unique
+ 
+ model::PeerHooks* DsModel::peer() const { return cut_ > 0 ? nullptr : shared_tier_[0].tier.get(); }
+ 
++bool DsModel::load_proj_edit_device(const std::string& path, std::string& err) {
++    ProjEditHost host;
++    if (!load_proj_edit(path, pack_.geo.n_layers, pack_.geo.n_embd, host, err)) {
++        err = "--proj-edit " + path + ": " + err;
++        return false;
++    }
++    const size_t bytes = host.bases.size() * sizeof(float);
++    const int nc = cards();
++    auto cleanup = [&] {
++        for (size_t j = 0; j < proj_edit_.d_bases.size(); ++j) {
++            if (!proj_edit_.d_bases[j]) continue;
++            core::OnDevice here(proj_edit_.devices[j]);
++            cudaFree(proj_edit_.d_bases[j]);
++        }
++        proj_edit_ = {};
++    };
++    for (int c = 0; c < nc; ++c) {
++        const int dev = card_device(c);
++        core::OnDevice here(dev);
++        float* ptr = nullptr;
++        if (cudaMalloc(&ptr, bytes) != cudaSuccess) {
++            cleanup();
++            err = "out of device memory for --proj-edit";
++            return false;
++        }
++        if (cudaMemcpy(ptr, host.bases.data(), bytes, cudaMemcpyHostToDevice) != cudaSuccess) {
++            cudaFree(ptr);
++            cleanup();
++            err = "failed uploading --proj-edit to GPU";
++            return false;
++        }
++        proj_edit_.d_bases[(size_t) c] = ptr;
++        proj_edit_.devices[(size_t) c] = dev;
++    }
++    proj_edit_.n_layers = host.n_layers;
++    proj_edit_.n_embd = host.n_embd;
++    proj_edit_.basis_offset = std::move(host.basis_offset);
++    proj_edit_.basis_rank = std::move(host.basis_rank);
++    proj_edit_.layer_basis = std::move(host.layer_basis);
++    proj_edit_.scale_wo_b = std::move(host.scale_wo_b);
++    proj_edit_.scale_shexp = std::move(host.scale_shexp);
++    const std::string rank_str = host.min_rank == host.max_rank
++                                     ? std::to_string(host.min_rank)
++                                     : (std::to_string(host.min_rank) + ".." + std::to_string(host.max_rank));
++    basalt::log::info("basalt deepseek41",
++                      "proj-edit %s: rank %s, %s (%d %s, %.2f MiB%s), %d attn.wo_b + %d ffn.shexp active layers",
++                      path.c_str(), rank_str.c_str(), host.shared_basis ? "shared basis" : "per-layer bases",
++                      host.n_bases, host.n_bases == 1 ? "basis" : "bases", (double) bytes / (1024.0 * 1024.0),
++                      nc > 1 ? " x2 cards" : "", host.active_wo_b, host.active_shexp);
++    if (host.max_norm_err > 1e-2 || host.max_orth_err > 1e-2) {
++        basalt::log::warn("basalt deepseek41",
++                          "proj-edit %s: basis is not orthonormal (max |norm-1|=%.3g, max |dot|=%.3g)",
++                          path.c_str(), host.max_norm_err, host.max_orth_err);
++    }
++    return true;
++}
++
++void DsModel::apply_proj_edit(int il, ProjEditSite site, float* y, int T, void* stream) const {
++    if (!proj_edit_.active() || il < 0 || il >= proj_edit_.n_layers || T <= 0) return;
++    const float s = site == ProjEditSite::AttnWoB ? proj_edit_.scale_wo_b[(size_t) il]
++                                                  : proj_edit_.scale_shexp[(size_t) il];
++    if (s == 0.0f) return;
++    const int slot = proj_edit_.layer_basis[(size_t) il];
++    if (slot < 0) return;
++    const int card = card_of(il);
++    const float* B = proj_edit_.d_bases[(size_t) card] + proj_edit_.basis_offset[(size_t) slot];
++    const int r = proj_edit_.basis_rank[(size_t) slot];
++    proj_edit_rows(y, B, T, proj_edit_.n_embd, r, s, stream);
++}
++
+ 
+ }  // namespace basalt::models::deepseek41
+diff --git a/src/models/deepseek41/model.hpp b/src/models/deepseek41/model.hpp
+index 9e362d6..6ced528 100644
+--- a/src/models/deepseek41/model.hpp
++++ b/src/models/deepseek41/model.hpp
+@@ -21,6 +21,7 @@
+ #include "basalt/vision/mmproj.hpp"
+ #include "basalt/adapter/bank.hpp"
+ #include "models/deepseek41/pack.hpp"
++#include "models/deepseek41/proj_edit.hpp"
+ #include "models/deepseek41/places.hpp"
+ #include "models/deepseek41/prompt_host.hpp"
+ #include "models/deepseek41/prefill_plan.hpp"
+@@ -204,6 +205,8 @@ public:
+     bool open_mmproj(vision::Mmproj& mp, std::string& err) const;
+     /// The dry run of a start (memory_plan.hpp).
+     static void plan_memory(const model::MemoryAsk& ask, model::MemoryPlan& p);
++    /// Applies the loaded runtime output-projection edit (if active and non-zero for `il`/`site`) in place on `y[T][n_embd]`.
++    void apply_proj_edit(int il, ProjEditSite site, float* y, int T, void* stream) const;
+     /// The device bytes a card's sessions take before its expert tier opens: the tier's expert staging.
+     uint64_t session_bytes() const;
+     /// The device bytes of the rows a session keeps in its fixed region of card `card`'s KV pool beside its layers' state:
+@@ -283,7 +286,9 @@ private:
+     int embd_fd_ = -1;
+     int experts_fd_ = -1;
+     core::RamTable engram_ram_;   // --ple-io ram: the table whole in memory, which the reader below reads
++    bool load_proj_edit_device(const std::string& path, std::string& err);
+     std::unique_ptr<ngram::PleReader> engram_;
++    ProjEditDevice proj_edit_;
+ };
+ 
+ /// Routes `T` normalized rows of layer `il`, dispatching BF16 (type 30) or F32 (type 0) gate weights identically.
+diff --git a/src/models/deepseek41/ops_kernels_attn.cpp b/src/models/deepseek41/ops_kernels_attn.cpp
+index 98b5ad4..e600ca8 100644
+--- a/src/models/deepseek41/ops_kernels_attn.cpp
++++ b/src/models/deepseek41/ops_kernels_attn.cpp
+@@ -235,6 +235,7 @@ bool KernelOps::attn_rows(int il, int n_segs, KernelOps* const* seg, const int*
+ 
+     AttnOutWeights ow{oa->ptr, oa->type, ob->ptr, ob->type};
+     attn_out_q8(xq_, ow, R, xq_, oa_, out, stream);
++    m_.apply_proj_edit(il, ProjEditSite::AttnWoB, out, R, stream);
+     adapt(il, {{At::Out, out}}, oa_, R, 0, stream);
+     adapt(il, {{At::OutAfter, out}}, out, R, 0, stream);
+     return true;
+diff --git a/src/models/deepseek41/ops_kernels_routed.cpp b/src/models/deepseek41/ops_kernels_routed.cpp
+index af1e187..b2f2404 100644
+--- a/src/models/deepseek41/ops_kernels_routed.cpp
++++ b/src/models/deepseek41/ops_kernels_routed.cpp
+@@ -669,6 +669,7 @@ bool KernelOps::shared_impl(int il, int T, const float* x, float* out, void* str
+     adapt(il, {{At::Gate, sh_g_}, {At::Up, sh_u_}}, x, T, 0, stream);
+     kernels::swiglu_clamped_q8_1(sh_g_, sh_u_, g_.clamp_shexp[(size_t) il], sh_q2_, (int64_t) nf * T, stream);
+     kernels::native_mmvq(dn->type, dn->ptr, sh_q2_, out, nf, kAttnEmbd, T, stream);
++    m_.apply_proj_edit(il, ProjEditSite::FfnSharedDown, out, T, stream);
+     if (touched(il, At::Down)) {
+         kernels::swiglu_clamped(sh_g_, sh_u_, g_.clamp_shexp[(size_t) il], sh_h_, T, nf, nf, stream);
+         adapt(il, {{At::Down, out}}, sh_h_, T, 0, stream);
+diff --git a/src/models/deepseek41/prefill_ffn.cpp b/src/models/deepseek41/prefill_ffn.cpp
+index f054f60..e6e8e04 100644
+--- a/src/models/deepseek41/prefill_ffn.cpp
++++ b/src/models/deepseek41/prefill_ffn.cpp
+@@ -612,6 +612,7 @@ bool PrefillFfnImpl::shared(int il, int T, const float* x, float* out, void* str
+         }
+         mmq::swiglu_clamped_quantize(sg, su, xq2_, dn->type, nc, nf, g_.clamp_shexp[(size_t) il], stream);
+         dense(dn, n, nf, xq2_, nc, out + (size_t) t0 * n, stream);
++        m_.apply_proj_edit(il, ProjEditSite::FfnSharedDown, out + (size_t) t0 * n, nc, stream);
+         if (ops_ && ops_->adapts_chunk(il, At::Down)) {   // the hidden rows in FP32, behind gate and up (gu_ holds a launch's expert rows)
+             float* h = su + (size_t) kSharedRows * nf;
+             kernels::swiglu_clamped(sg, su, g_.clamp_shexp[(size_t) il], h, nc, nf, nf, stream);
+diff --git a/src/models/deepseek41/proj_edit.cpp b/src/models/deepseek41/proj_edit.cpp
+new file mode 100644
+index 0000000..336c367
+--- /dev/null
++++ b/src/models/deepseek41/proj_edit.cpp
+@@ -0,0 +1,845 @@
++// src/models/deepseek41/proj_edit.cpp - platform-neutral loader for .npz and .safetensors projection edits.
++#include "models/deepseek41/proj_edit.hpp"
++
++#include "basalt/core/model_file.hpp"
++#include "basalt/platform/file.hpp"
++
++#include <algorithm>
++#include <cctype>
++#include <cmath>
++#include <cstring>
++#include <limits>
++#include <map>
++#include <string_view>
++#include <utility>
++
++namespace basalt::models::deepseek41 {
++namespace {
++
++constexpr uint64_t kMaxEditFileBytes = 128ull << 20;
++constexpr uint64_t kMaxSafetensorsHeaderBytes = 16ull << 20;
++constexpr size_t kMaxNpyHeaderBytes = 64u << 10;
++constexpr int kMaxLayersCap = 4096;
++
++uint16_t rd_u16(const uint8_t* p) {
++    return (uint16_t) ((uint16_t) p[0] | ((uint16_t) p[1] << 8));
++}
++
++uint32_t rd_u32(const uint8_t* p) {
++    return (uint32_t) p[0] | ((uint32_t) p[1] << 8) | ((uint32_t) p[2] << 16) | ((uint32_t) p[3] << 24);
++}
++
++uint64_t rd_u64(const uint8_t* p) {
++    return (uint64_t) rd_u32(p) | ((uint64_t) rd_u32(p + 4) << 32);
++}
++
++float rd_f32(const uint8_t* p) {
++    float v = 0.0f;
++    std::memcpy(&v, p, sizeof(float));
++    return v;
++}
++
++bool ends_with_ci(std::string_view s, std::string_view suffix) {
++    if (s.size() < suffix.size()) return false;
++    const size_t off = s.size() - suffix.size();
++    for (size_t i = 0; i < suffix.size(); ++i) {
++        if (std::tolower((unsigned char) s[off + i]) != std::tolower((unsigned char) suffix[i])) return false;
++    }
++    return true;
++}
++
++bool read_file_bytes(const std::string& path, std::vector<uint8_t>& out, std::string& err) {
++    uint64_t sz = 0;
++    if (!platform::file_size(path, sz)) {
++        err = "cannot stat regular file";
++        return false;
++    }
++    if (sz < 8) {
++        err = "file is too small (" + std::to_string(sz) + " bytes)";
++        return false;
++    }
++    if (sz > kMaxEditFileBytes) {
++        err = "file exceeds " + std::to_string(kMaxEditFileBytes >> 20) + " MiB limit";
++        return false;
++    }
++    const int fd = platform::open_fd_utf8(path);
++    if (fd < 0) {
++        err = "cannot open file";
++        return false;
++    }
++    out.resize((size_t) sz);
++    const bool ok = platform::pread_all(fd, out.data(), sz, 0);
++    platform::close_fd(fd);
++    if (!ok) {
++        out.clear();
++        err = "short read";
++        return false;
++    }
++    return true;
++}
++
++bool parse_strict_uint(std::string_view s, int& out) {
++    if (s.empty() || s.size() > 9) return false;
++    if (s.size() > 1 && s[0] == '0') return false;
++    uint64_t v = 0;
++    for (char c : s) {
++        if (c < '0' || c > '9') return false;
++        v = v * 10 + (uint64_t) (c - '0');
++    }
++    if (v > (uint64_t) std::numeric_limits<int>::max()) return false;
++    out = (int) v;
++    return true;
++}
++
++// ---- Uncompressed ZIP + NPY (.npz) parser ----
++
++struct ZipSlice {
++    size_t offset = 0;
++    size_t size = 0;
++};
++
++bool parse_uncompressed_zip(const std::vector<uint8_t>& buf, std::map<std::string, ZipSlice>& entries,
++                            std::string& err) {
++    entries.clear();
++    const size_t n = buf.size();
++    if (n < 22) {
++        err = "truncated ZIP/.npz archive";
++        return false;
++    }
++    // Locate End of Central Directory (PK\x05\x06) scanning backwards within max comment length (65535).
++    const size_t max_back = std::min<size_t>(n - 22, 65535);
++    size_t eocd = n;
++    for (size_t back = 0; back <= max_back; ++back) {
++        const size_t pos = n - 22 - back;
++        if (rd_u32(buf.data() + pos) == 0x06054b50u) {
++            const uint16_t comment_len = rd_u16(buf.data() + pos + 20);
++            if ((size_t) comment_len == back) {
++                eocd = pos;
++                break;
++            }
++        }
++    }
++    if (eocd == n) {
++        err = "missing ZIP end-of-central-directory record";
++        return false;
++    }
++    // Reject Zip64 EOCD locator immediately preceding EOCD.
++    if (eocd >= 20 && rd_u32(buf.data() + eocd - 20) == 0x07064b50u) {
++        err = "Zip64 .npz archives are not supported";
++        return false;
++    }
++    const uint16_t disk_num = rd_u16(buf.data() + eocd + 4);
++    const uint16_t cd_disk = rd_u16(buf.data() + eocd + 6);
++    const uint16_t disk_entries = rd_u16(buf.data() + eocd + 8);
++    const uint16_t total_entries = rd_u16(buf.data() + eocd + 10);
++    const uint32_t cd_size = rd_u32(buf.data() + eocd + 12);
++    const uint32_t cd_offset = rd_u32(buf.data() + eocd + 16);
++    if (disk_num == 0xFFFFu || cd_disk == 0xFFFFu || disk_entries == 0xFFFFu || total_entries == 0xFFFFu ||
++        cd_size == 0xFFFFFFFFu || cd_offset == 0xFFFFFFFFu) {
++        err = "Zip64 .npz archives are not supported";
++        return false;
++    }
++    if (disk_num != 0 || cd_disk != 0 || disk_entries != total_entries) {
++        err = "multi-disk ZIP archives are not supported";
++        return false;
++    }
++    if ((uint64_t) cd_offset > eocd || (uint64_t) cd_size > eocd - (uint64_t) cd_offset) {
++        err = "corrupt ZIP central directory bounds";
++        return false;
++    }
++    const size_t cd_end = (size_t) cd_offset + (size_t) cd_size;
++    size_t pos = (size_t) cd_offset;
++    for (uint16_t i = 0; i < total_entries; ++i) {
++        if (pos > cd_end || cd_end - pos < 46 || rd_u32(buf.data() + pos) != 0x02014b50u) {
++            err = "corrupt ZIP central directory entry";
++            return false;
++        }
++        const uint16_t cd_flags = rd_u16(buf.data() + pos + 8);
++        const uint16_t method = rd_u16(buf.data() + pos + 10);
++        const uint32_t comp_sz = rd_u32(buf.data() + pos + 20);
++        const uint32_t uncomp_sz = rd_u32(buf.data() + pos + 24);
++        const uint16_t name_len = rd_u16(buf.data() + pos + 28);
++        const uint16_t extra_len = rd_u16(buf.data() + pos + 30);
++        const uint16_t comment_len = rd_u16(buf.data() + pos + 32);
++        const uint32_t lfh_off = rd_u32(buf.data() + pos + 42);
++        const uint64_t rec_len = 46ull + name_len + extra_len + comment_len;
++        if (rec_len > cd_end - pos) {
++            err = "truncated ZIP central directory entry";
++            return false;
++        }
++        const std::string name(reinterpret_cast<const char*>(buf.data() + pos + 46), name_len);
++        pos += (size_t) rec_len;
++        if ((cd_flags & 1u) != 0) {
++            err = "encrypted .npz entry '" + name + "' is not supported";
++            return false;
++        }
++        if (method != 0) {
++            err = "compressed .npz entry '" + name + "' (method " + std::to_string(method) +
++                  ") is not supported; save with uncompressed numpy.savez";
++            return false;
++        }
++        if (comp_sz == 0xFFFFFFFFu || uncomp_sz == 0xFFFFFFFFu || lfh_off == 0xFFFFFFFFu) {
++            err = "Zip64 .npz entry '" + name + "' is not supported";
++            return false;
++        }
++        if (comp_sz != uncomp_sz) {
++            err = "mismatched stored size for .npz entry '" + name + "'";
++            return false;
++        }
++        if ((uint64_t) lfh_off > n || n - (size_t) lfh_off < 30 ||
++            rd_u32(buf.data() + lfh_off) != 0x04034b50u) {
++            err = "corrupt ZIP local header for '" + name + "'";
++            return false;
++        }
++        const uint16_t l_flags = rd_u16(buf.data() + lfh_off + 6);
++        const uint16_t l_method = rd_u16(buf.data() + lfh_off + 8);
++        const uint16_t l_name_len = rd_u16(buf.data() + lfh_off + 26);
++        const uint16_t l_extra_len = rd_u16(buf.data() + lfh_off + 28);
++        if ((l_flags & 1u) != 0) {
++            err = "encrypted local header for .npz entry '" + name + "'";
++            return false;
++        }
++        if (l_method != 0) {
++            err = "compressed local header for .npz entry '" + name + "'";
++            return false;
++        }
++        const uint64_t data_off = (uint64_t) lfh_off + 30ull + l_name_len + l_extra_len;
++        if (data_off > n || (uint64_t) uncomp_sz > n - data_off) {
++            err = "out-of-bounds data for .npz entry '" + name + "'";
++            return false;
++        }
++        if (!entries.emplace(name, ZipSlice{(size_t) data_off, (size_t) uncomp_sz}).second) {
++            err = "duplicate .npz entry '" + name + "'";
++            return false;
++        }
++    }
++    return true;
++}
++
++struct NpyArray2D {
++    int d0 = 0;
++    int d1 = 0;
++    bool fortran_order = false;
++    const uint8_t* data = nullptr;
++};
++
++void skip_ws(std::string_view s, size_t& i) {
++    while (i < s.size() && (s[i] == ' ' || s[i] == '\t' || s[i] == '\r' || s[i] == '\n')) ++i;
++}
++
++bool parse_py_string(std::string_view s, size_t& i, std::string& out) {
++    skip_ws(s, i);
++    if (i >= s.size() || (s[i] != '\'' && s[i] != '"')) return false;
++    const char q = s[i++];
++    out.clear();
++    while (i < s.size() && s[i] != q) {
++        if (s[i] == '\\') return false;
++        out.push_back(s[i++]);
++    }
++    if (i >= s.size() || s[i] != q) return false;
++    ++i;
++    return true;
++}
++
++bool parse_npy_2d_f32(const uint8_t* ptr, size_t len, const char* label, NpyArray2D& out, std::string& err) {
++    static constexpr uint8_t kMagic[6] = {0x93, 'N', 'U', 'M', 'P', 'Y'};
++    if (len < 10 || std::memcmp(ptr, kMagic, 6) != 0) {
++        err = std::string(label) + ": invalid .npy magic";
++        return false;
++    }
++    const uint8_t major = ptr[6];
++    size_t hdr_off = 0, hdr_len = 0;
++    if (major == 1) {
++        hdr_off = 10;
++        hdr_len = rd_u16(ptr + 8);
++    } else if (major == 2 || major == 3) {
++        if (len < 12) {
++            err = std::string(label) + ": truncated .npy v" + std::to_string(major) + " header";
++            return false;
++        }
++        hdr_off = 12;
++        hdr_len = rd_u32(ptr + 8);
++    } else {
++        err = std::string(label) + ": unsupported .npy version " + std::to_string(major);
++        return false;
++    }
++    if (hdr_len == 0 || hdr_len > kMaxNpyHeaderBytes || hdr_len > len - hdr_off) {
++        err = std::string(label) + ": invalid or truncated .npy header";
++        return false;
++    }
++    const std::string_view hdr(reinterpret_cast<const char*>(ptr + hdr_off), hdr_len);
++    size_t i = 0;
++    skip_ws(hdr, i);
++    if (i >= hdr.size() || hdr[i] != '{') {
++        err = std::string(label) + ": malformed .npy header dict";
++        return false;
++    }
++    ++i;
++    bool got_descr = false, got_order = false, got_shape = false;
++    bool closed = false;
++    bool need_comma = false;
++    std::string descr;
++    bool fortran = false;
++    int d0 = 0, d1 = 0;
++    while (i < hdr.size()) {
++        skip_ws(hdr, i);
++        if (i < hdr.size() && hdr[i] == '}') {
++            ++i;
++            closed = true;
++            break;
++        }
++        if (need_comma) {
++            if (i >= hdr.size() || hdr[i] != ',') {
++                err = std::string(label) + ": expected ',' or '}' in .npy header";
++                return false;
++            }
++            ++i;
++            skip_ws(hdr, i);
++            if (i < hdr.size() && hdr[i] == '}') {
++                ++i;
++                closed = true;
++                break;
++            }
++        }
++        std::string key;
++        if (!parse_py_string(hdr, i, key)) {
++            err = std::string(label) + ": malformed key in .npy header";
++            return false;
++        }
++        skip_ws(hdr, i);
++        if (i >= hdr.size() || hdr[i] != ':') {
++            err = std::string(label) + ": expected ':' in .npy header";
++            return false;
++        }
++        ++i;
++        skip_ws(hdr, i);
++        if (key == "descr") {
++            if (got_descr) {
++                err = std::string(label) + ": duplicate 'descr' key in .npy header";
++                return false;
++            }
++            if (!parse_py_string(hdr, i, descr)) {
++                err = std::string(label) + ": invalid descr in .npy header";
++                return false;
++            }
++            got_descr = true;
++        } else if (key == "fortran_order") {
++            if (got_order) {
++                err = std::string(label) + ": duplicate 'fortran_order' key in .npy header";
++                return false;
++            }
++            if (hdr.substr(i, 4) == "True") {
++                fortran = true;
++                i += 4;
++            } else if (hdr.substr(i, 5) == "False") {
++                fortran = false;
++                i += 5;
++            } else {
++                err = std::string(label) + ": invalid fortran_order in .npy header";
++                return false;
++            }
++            got_order = true;
++        } else if (key == "shape") {
++            if (got_shape) {
++                err = std::string(label) + ": duplicate 'shape' key in .npy header";
++                return false;
++            }
++            if (i >= hdr.size() || hdr[i] != '(') {
++                err = std::string(label) + ": invalid shape tuple in .npy header";
++                return false;
++            }
++            ++i;
++            std::vector<int> dims;
++            for (;;) {
++                skip_ws(hdr, i);
++                if (i < hdr.size() && hdr[i] == ')') {
++                    ++i;
++                    break;
++                }
++                if (dims.size() >= 2) {
++                    err = std::string(label) + ": expected 2D array in .npy shape";
++                    return false;
++                }
++                const size_t start = i;
++                while (i < hdr.size() && hdr[i] >= '0' && hdr[i] <= '9') ++i;
++                int dim = 0;
++                if (!parse_strict_uint(hdr.substr(start, i - start), dim) || dim <= 0) {
++                    err = std::string(label) + ": invalid dimension in .npy shape";
++                    return false;
++                }
++                dims.push_back(dim);
++                skip_ws(hdr, i);
++                if (i < hdr.size() && hdr[i] == ',') {
++                    ++i;
++                    continue;
++                }
++                if (i < hdr.size() && hdr[i] == ')') {
++                    ++i;
++                    break;
++                }
++                err = std::string(label) + ": malformed shape tuple in .npy header";
++                return false;
++            }
++            if (dims.size() != 2) {
++                err = std::string(label) + ": expected 2D array, got " + std::to_string(dims.size()) + "D";
++                return false;
++            }
++            d0 = dims[0];
++            d1 = dims[1];
++            got_shape = true;
++        } else {
++            err = std::string(label) + ": unexpected .npy header key '" + key + "'";
++            return false;
++        }
++        need_comma = true;
++    }
++    if (!closed) {
++        err = std::string(label) + ": unclosed .npy header dict";
++        return false;
++    }
++    skip_ws(hdr, i);
++    if (i != hdr.size()) {
++        err = std::string(label) + ": trailing garbage after .npy header dict";
++        return false;
++    }
++    if (!got_descr || !got_order || !got_shape) {
++        err = std::string(label) + ": incomplete .npy header";
++        return false;
++    }
++    if (descr != "<f4" && descr != "=f4") {
++        err = std::string(label) + ": expected dtype '<f4', got '" + descr + "'";
++        return false;
++    }
++    const uint64_t expected_bytes = (uint64_t) d0 * (uint64_t) d1 * 4ull;
++    const size_t data_off = hdr_off + hdr_len;
++    if (len - data_off != expected_bytes) {
++        err = std::string(label) + ": payload size mismatch (got " + std::to_string(len - data_off) + ", expected " +
++              std::to_string(expected_bytes) + ")";
++        return false;
++    }
++    out = {d0, d1, fortran, ptr + data_off};
++    return true;
++}
++
++bool load_npz(const std::vector<uint8_t>& buf, int expected_layers, int expected_embd, ProjEditHost& out,
++              std::string& err) {
++    std::map<std::string, ZipSlice> entries;
++    if (!parse_uncompressed_zip(buf, entries, err)) return false;
++    auto it_q = entries.find("Q.npy");
++    auto it_s = entries.find("scales.npy");
++    if (it_q == entries.end()) {
++        err = ".npz archive is missing Q.npy";
++        return false;
++    }
++    if (it_s == entries.end()) {
++        err = ".npz archive is missing scales.npy";
++        return false;
++    }
++    NpyArray2D q{}, sc{};
++    if (!parse_npy_2d_f32(buf.data() + it_q->second.offset, it_q->second.size, "Q.npy", q, err)) return false;
++    if (!parse_npy_2d_f32(buf.data() + it_s->second.offset, it_s->second.size, "scales.npy", sc, err)) return false;
++
++    const int D = q.d0;
++    const int r = q.d1;
++    const int L = sc.d0;
++    if (r < 1 || r > kProjEditMaxRank) {
++        err = "Q.npy rank " + std::to_string(r) + " out of supported range [1, " + std::to_string(kProjEditMaxRank) + "]";
++        return false;
++    }
++    if (expected_embd > 0 && D != expected_embd) {
++        err = "Q.npy embedding dim " + std::to_string(D) + " does not match model n_embd " + std::to_string(expected_embd);
++        return false;
++    }
++    if (sc.d1 != 2) {
++        err = "scales.npy must have shape (n_layers, 2), got (" + std::to_string(sc.d0) + ", " +
++              std::to_string(sc.d1) + ")";
++        return false;
++    }
++    if (L <= 0 || L > kMaxLayersCap) {
++        err = "scales.npy layer count " + std::to_string(L) + " out of range";
++        return false;
++    }
++    if (expected_layers > 0 && L != expected_layers) {
++        err = "scales.npy layer count " + std::to_string(L) + " does not match model n_layers " +
++              std::to_string(expected_layers);
++        return false;
++    }
++
++    out = {};
++    out.n_layers = L;
++    out.n_embd = D;
++    out.shared_basis = true;
++    out.n_bases = 1;
++    out.min_rank = r;
++    out.max_rank = r;
++    out.bases.resize((size_t) r * (size_t) D);
++    out.basis_offset = {0};
++    out.basis_rank = {r};
++    out.layer_basis.assign((size_t) L, 0);
++    out.scale_wo_b.resize((size_t) L, 0.0f);
++    out.scale_shexp.resize((size_t) L, 0.0f);
++
++    // Convert Q (D, r) into column-major [r][D] and verify every value is finite.
++    for (int k = 0; k < r; ++k) {
++        for (int i = 0; i < D; ++i) {
++            const size_t src_idx = q.fortran_order ? ((size_t) k * (size_t) D + (size_t) i)
++                                                   : ((size_t) i * (size_t) r + (size_t) k);
++            const float v = rd_f32(q.data + src_idx * 4);
++            if (!std::isfinite(v)) {
++                err = "Q.npy contains non-finite value";
++                return false;
++            }
++            out.bases[(size_t) k * (size_t) D + (size_t) i] = v;
++        }
++    }
++
++    for (int il = 0; il < L; ++il) {
++        const size_t idx0 = sc.fortran_order ? (size_t) il : (size_t) il * 2;
++        const size_t idx1 = sc.fortran_order ? ((size_t) L + (size_t) il) : ((size_t) il * 2 + 1);
++        const float s0 = rd_f32(sc.data + idx0 * 4);
++        const float s1 = rd_f32(sc.data + idx1 * 4);
++        if (!std::isfinite(s0) || !std::isfinite(s1)) {
++            err = "scales.npy contains non-finite value at layer " + std::to_string(il);
++            return false;
++        }
++        out.scale_wo_b[(size_t) il] = s0;
++        out.scale_shexp[(size_t) il] = s1;
++        if (s0 != 0.0f) ++out.active_wo_b;
++        if (s1 != 0.0f) ++out.active_shexp;
++    }
++    if (out.active_wo_b == 0 && out.active_shexp == 0) {
++        err = "projection edit has zero non-zero strengths";
++        return false;
++    }
++    return true;
++}
++
++// ---- Safetensors (.safetensors) parser ----
++
++struct StTensor {
++    int rank = 0;
++    int dim0 = 0;
++    size_t offset = 0;
++    size_t bytes = 0;
++};
++
++bool read_st_meta(const core::Json& val, uint64_t payload_bytes, std::vector<uint64_t>& shape, uint64_t& lo,
++                  uint64_t& hi, std::string& err, const std::string& name) {
++    if (!val.is_object()) {
++        err = "malformed safetensors entry '" + name + "'";
++        return false;
++    }
++    const core::Json* dt = val.get("dtype");
++    const core::Json* sh = val.get("shape");
++    const core::Json* off = val.get("data_offsets");
++    if (!dt || !dt->is_string() || dt->s != "F32") {
++        err = "tensor '" + name + "' must have dtype F32";
++        return false;
++    }
++    if (!sh || !sh->is_array() || sh->count != sh->items.size()) {
++        err = "tensor '" + name + "' has invalid shape";
++        return false;
++    }
++    if (!off || !off->is_array() || off->count != 2 || off->items.size() != 2 ||
++        off->items[0].type != core::Json::Type::Int || off->items[0].neg ||
++        off->items[1].type != core::Json::Type::Int || off->items[1].neg) {
++        err = "tensor '" + name + "' has invalid data_offsets";
++        return false;
++    }
++    lo = off->items[0].u64();
++    hi = off->items[1].u64();
++    if (lo > hi || hi > payload_bytes) {
++        err = "tensor '" + name + "' data_offsets out of file bounds";
++        return false;
++    }
++    shape.clear();
++    uint64_t elems = 1;
++    for (const core::Json& d : sh->items) {
++        if (d.type != core::Json::Type::Int || d.neg) {
++            err = "tensor '" + name + "' has negative or non-integer dimension";
++            return false;
++        }
++        const uint64_t dv = d.u64();
++        shape.push_back(dv);
++        if (dv > 0 && elems > std::numeric_limits<uint64_t>::max() / dv) {
++            err = "tensor '" + name + "' element count overflow";
++            return false;
++        }
++        elems *= dv;
++    }
++    if (elems > std::numeric_limits<uint64_t>::max() / 4ull || hi - lo != elems * 4ull) {
++        err = "tensor '" + name + "' byte length does not match F32 shape";
++        return false;
++    }
++    return true;
++}
++
++bool load_safetensors(const std::vector<uint8_t>& buf, int expected_layers, int expected_embd, ProjEditHost& out,
++                      std::string& err) {
++    if (buf.size() < 8) {
++        err = "truncated safetensors file";
++        return false;
++    }
++    const uint64_t hdr_len = rd_u64(buf.data());
++    if (hdr_len == 0 || hdr_len > kMaxSafetensorsHeaderBytes || hdr_len > buf.size() - 8) {
++        err = "invalid safetensors header length";
++        return false;
++    }
++    const char* hdr_ptr = reinterpret_cast<const char*>(buf.data() + 8);
++    core::Json root;
++    std::string jerr;
++    if (!core::parse_json(hdr_ptr, (size_t) hdr_len, root, jerr) || !root.is_object()) {
++        err = "malformed safetensors JSON header: " + (jerr.empty() ? "root must be an object" : jerr);
++        return false;
++    }
++
++    const size_t data_base = 8 + (size_t) hdr_len;
++    const uint64_t payload_bytes = buf.size() - data_base;
++
++    bool has_shared_basis = false;
++    StTensor shared_basis{};
++    std::map<int, StTensor> layer_bases;
++    std::map<int, float> wo_b_scales;
++    std::map<int, float> shexp_scales;
++    std::vector<std::pair<uint64_t, uint64_t>> spans;
++    int max_layer = -1;
++    int inferred_embd = expected_embd;
++
++    for (const auto& [name, val] : root.members) {
++        if (name == "__metadata__") continue;
++        std::vector<uint64_t> shape;
++        uint64_t lo = 0, hi = 0;
++        if (!read_st_meta(val, payload_bytes, shape, lo, hi, err, name)) return false;
++        if (lo < hi) spans.emplace_back(lo, hi);
++        const size_t abs_off = data_base + (size_t) lo;
++
++        const std::string_view sv(name);
++        if (sv == "basis" || sv.rfind("basis.layer", 0) == 0) {
++            if (shape.size() != 2 || shape[0] == 0 || shape[0] > (uint64_t) std::numeric_limits<int>::max() ||
++                shape[1] < 1 || shape[1] > (uint64_t) kProjEditMaxRank) {
++                err = "basis tensor '" + name + "' must have shape [D, r] with 1 <= r <= " +
++                      std::to_string(kProjEditMaxRank);
++                return false;
++            }
++            const int D = (int) shape[0];
++            const int r = (int) shape[1];
++            if (inferred_embd > 0 && D != inferred_embd) {
++                err = "basis tensor '" + name + "' embedding dim " + std::to_string(D) + " does not match " +
++                      std::to_string(inferred_embd);
++                return false;
++            }
++            inferred_embd = D;
++            const StTensor t{r, D, abs_off, (size_t) (hi - lo)};
++            if (sv == "basis") {
++                has_shared_basis = true;
++                shared_basis = t;
++            } else {
++                int il = -1;
++                if (!parse_strict_uint(sv.substr(11), il) || il < 0 || il >= kMaxLayersCap) {
++                    err = "invalid layer index in tensor '" + name + "'";
++                    return false;
++                }
++                if (expected_layers > 0 && il >= expected_layers) {
++                    err = "tensor '" + name + "' layer " + std::to_string(il) +
++                          " out of range for model n_layers " + std::to_string(expected_layers);
++                    return false;
++                }
++                max_layer = std::max(max_layer, il);
++                layer_bases[il] = t;
++            }
++            continue;
++        }
++
++        if (sv.rfind("strength.layer", 0) == 0) {
++            const std::string_view rest = sv.substr(14);
++            const size_t dot = rest.find('.');
++            int il = -1;
++            if (dot == std::string_view::npos || !parse_strict_uint(rest.substr(0, dot), il) || il < 0 ||
++                il >= kMaxLayersCap) {
++                err = "invalid layer index in strength tensor '" + name + "'";
++                return false;
++            }
++            if (expected_layers > 0 && il >= expected_layers) {
++                err = "tensor '" + name + "' layer " + std::to_string(il) +
++                      " out of range for model n_layers " + std::to_string(expected_layers);
++                return false;
++            }
++            const std::string_view target = rest.substr(dot + 1);
++            if (target != "attn.wo_b" && target != "ffn.shared_experts.w2") {
++                err = "unsupported strength target in tensor '" + name + "'";
++                return false;
++            }
++            const bool shape_ok = shape.empty() || (shape.size() == 1 && shape[0] == 1);
++            if (!shape_ok || hi - lo != 4) {
++                err = "strength tensor '" + name + "' must have shape [] or [1]";
++                return false;
++            }
++            const float s = rd_f32(buf.data() + abs_off);
++            if (!std::isfinite(s)) {
++                err = "strength tensor '" + name + "' is non-finite";
++                return false;
++            }
++            max_layer = std::max(max_layer, il);
++            if (target == "attn.wo_b") wo_b_scales[il] = s;
++            else shexp_scales[il] = s;
++            continue;
++        }
++
++        err = "unrecognized safetensors key '" + name + "'";
++        return false;
++    }
++
++    // Reject overlapping/aliased tensor byte spans (safetensors spec forbids aliasing and prevents amplification).
++    std::sort(spans.begin(), spans.end());
++    for (size_t i = 1; i < spans.size(); ++i) {
++        if (spans[i - 1].second > spans[i].first) {
++            err = "overlapping safetensors data_offsets";
++            return false;
++        }
++    }
++
++    if (!has_shared_basis && layer_bases.empty()) {
++        err = "safetensors edit contains no basis tensors";
++        return false;
++    }
++    if (inferred_embd <= 0) {
++        err = "safetensors edit has invalid embedding dimension";
++        return false;
++    }
++    const int L = expected_layers > 0 ? expected_layers : (max_layer + 1);
++    if (L <= 0) {
++        err = "safetensors edit contains no layer strengths";
++        return false;
++    }
++
++    out = {};
++    out.n_layers = L;
++    out.n_embd = inferred_embd;
++    out.shared_basis = has_shared_basis && layer_bases.empty();
++    out.scale_wo_b.assign((size_t) L, 0.0f);
++    out.scale_shexp.assign((size_t) L, 0.0f);
++    out.layer_basis.assign((size_t) L, -1);
++
++    for (const auto& [il, s] : wo_b_scales) {
++        out.scale_wo_b[(size_t) il] = s;
++        if (s != 0.0f) ++out.active_wo_b;
++    }
++    for (const auto& [il, s] : shexp_scales) {
++        out.scale_shexp[(size_t) il] = s;
++        if (s != 0.0f) ++out.active_shexp;
++    }
++    if (out.active_wo_b == 0 && out.active_shexp == 0) {
++        err = "projection edit has zero non-zero strengths";
++        return false;
++    }
++
++    auto append_basis = [&](const StTensor& t, const std::string& label) -> int {
++        const int slot = (int) out.basis_offset.size();
++        const size_t off = out.bases.size();
++        const int D = t.dim0;
++        const int r = t.rank;
++        const uint64_t add_elems = (uint64_t) r * (uint64_t) D;
++        const uint64_t new_bytes = ((uint64_t) off + add_elems) * sizeof(float);
++        if (new_bytes > kMaxEditFileBytes) {
++            err = "cumulative basis storage exceeds " + std::to_string(kMaxEditFileBytes >> 20) + " MiB limit";
++            return -1;
++        }
++        out.bases.resize(off + (size_t) add_elems);
++        const uint8_t* src = buf.data() + t.offset;
++        // Safetensors stores [D, r] in C-order (row-major); transpose to column-major [r][D].
++        for (int i = 0; i < D; ++i) {
++            for (int k = 0; k < r; ++k) {
++                const float v = rd_f32(src + ((size_t) i * (size_t) r + (size_t) k) * 4);
++                if (!std::isfinite(v)) {
++                    err = "basis tensor '" + label + "' contains non-finite value";
++                    return -1;
++                }
++                out.bases[off + (size_t) k * (size_t) D + (size_t) i] = v;
++            }
++        }
++        out.basis_offset.push_back(off);
++        out.basis_rank.push_back(r);
++        out.min_rank = out.min_rank == 0 ? r : std::min(out.min_rank, r);
++        out.max_rank = std::max(out.max_rank, r);
++        return slot;
++    };
++
++    int shared_slot = -1;
++    if (has_shared_basis) {
++        shared_slot = append_basis(shared_basis, "basis");
++        if (shared_slot < 0) return false;
++        std::fill(out.layer_basis.begin(), out.layer_basis.end(), shared_slot);
++    }
++    for (const auto& [il, t] : layer_bases) {
++        const int slot = append_basis(t, "basis.layer" + std::to_string(il));
++        if (slot < 0) return false;
++        out.layer_basis[(size_t) il] = slot;
++    }
++    out.n_bases = (int) out.basis_offset.size();
++
++    for (int il = 0; il < L; ++il) {
++        if ((out.scale_wo_b[(size_t) il] != 0.0f || out.scale_shexp[(size_t) il] != 0.0f) &&
++            out.layer_basis[(size_t) il] < 0) {
++            err = "layer " + std::to_string(il) + " has non-zero strength but no basis";
++            return false;
++        }
++    }
++    return true;
++}
++
++void compute_orthonormality(ProjEditHost& h) {
++    double max_norm_err = 0.0;
++    double max_orth_err = 0.0;
++    const int D = h.n_embd;
++    for (int b = 0; b < h.n_bases; ++b) {
++        const int r = h.basis_rank[(size_t) b];
++        const size_t off = h.basis_offset[(size_t) b];
++        for (int k = 0; k < r; ++k) {
++            double n2 = 0.0;
++            for (int i = 0; i < D; ++i) {
++                const double v = h.bases[off + (size_t) k * (size_t) D + (size_t) i];
++                n2 += v * v;
++            }
++            max_norm_err = std::max(max_norm_err, std::abs(std::sqrt(n2) - 1.0));
++            for (int k2 = k + 1; k2 < r; ++k2) {
++                double dot = 0.0;
++                for (int i = 0; i < D; ++i) {
++                    dot += (double) h.bases[off + (size_t) k * (size_t) D + (size_t) i] *
++                           (double) h.bases[off + (size_t) k2 * (size_t) D + (size_t) i];
++                }
++                max_orth_err = std::max(max_orth_err, std::abs(dot));
++            }
++        }
++    }
++    h.max_norm_err = max_norm_err;
++    h.max_orth_err = max_orth_err;
++}
++
++}  // namespace
++
++bool load_proj_edit(const std::string& path, int expected_layers, int expected_embd, ProjEditHost& out,
++                    std::string& err) {
++    out = {};
++    if (path.empty()) {
++        err = "empty path";
++        return false;
++    }
++    std::vector<uint8_t> buf;
++    if (!read_file_bytes(path, buf, err)) return false;
++
++    const bool is_zip_magic = buf.size() >= 4 && buf[0] == 'P' && buf[1] == 'K' &&
++                              ((buf[2] == 0x03 && buf[3] == 0x04) || (buf[2] == 0x05 && buf[3] == 0x06));
++    bool ok = false;
++    if (is_zip_magic) {
++        ok = load_npz(buf, expected_layers, expected_embd, out, err);
++    } else if (ends_with_ci(path, ".npz")) {
++        err = "file has .npz extension but lacks ZIP magic bytes";
++        return false;
++    } else {
++        ok = load_safetensors(buf, expected_layers, expected_embd, out, err);
++    }
++    if (ok) compute_orthonormality(out);
++    return ok;
++}
++
++}  // namespace basalt::models::deepseek41
+diff --git a/src/models/deepseek41/proj_edit.cu b/src/models/deepseek41/proj_edit.cu
+new file mode 100644
+index 0000000..7a655e8
+--- /dev/null
++++ b/src/models/deepseek41/proj_edit.cu
+@@ -0,0 +1,132 @@
++// src/models/deepseek41/proj_edit.cu - single-pass rank-r output-side projection edit kernel.
++#include "models/deepseek41/proj_edit.hpp"
++
++#include <cuda_runtime.h>
++
++namespace basalt::models::deepseek41 {
++namespace {
++
++constexpr int kThreads = 256;
++constexpr int kWarps = kThreads / 32;
++// 20 elements/thread covers D <= 5120 completely in registers (0 bytes stack frame) with a clean tail loop for D > 5120.
++constexpr int kRegCap = 20;
++
++__device__ __forceinline__ double warp_sum_f64(double v) {
++#pragma unroll
++    for (int off = 16; off > 0; off >>= 1) {
++        v += __shfl_xor_sync(0xffffffffu, v, off);
++    }
++    return v;
++}
++
++// One CTA per token row. B is column-major [r][D] so warp loads B[k * D + i] are 100% coalesced along i.
++// Each thread accumulates its 20 elements in FP32 FMA and reduces across the 256 threads in FP64 for exact
++// orthogonality without stalling on low-throughput FP64 pipelines.
++template <int kStaticR>
++__device__ __forceinline__ void proj_edit_row_stage(float* __restrict__ row, const float* __restrict__ B, int D, int r,
++                                                    float s, int tid) {
++    constexpr int kAccN = kStaticR > 0 ? kStaticR : kProjEditMaxRank;
++
++    float y_reg[kRegCap];
++    float acc[kAccN];
++#pragma unroll
++    for (int k = 0; k < kAccN; ++k) acc[k] = 0.0f;
++
++    // Statically unrolled pass over [0, kRegCap * kThreads) keeps y_reg[] and acc[] purely in registers.
++#pragma unroll
++    for (int j = 0; j < kRegCap; ++j) {
++        const int i = tid + j * kThreads;
++        const float yi = i < D ? row[i] : 0.0f;
++        y_reg[j] = yi;
++        if (i < D) {
++#pragma unroll
++            for (int k = 0; k < kAccN; ++k) {
++                if (kStaticR > 0 || k < r) {
++                    acc[k] = fmaf(B[(size_t) k * D + i], yi, acc[k]);
++                }
++            }
++        }
++    }
++    // Tail for D > kRegCap * kThreads (not taken when D <= 5120).
++    for (int i = tid + kRegCap * kThreads; i < D; i += kThreads) {
++        const float yi = row[i];
++#pragma unroll
++        for (int k = 0; k < kAccN; ++k) {
++            if (kStaticR > 0 || k < r) {
++                acc[k] = fmaf(B[(size_t) k * D + i], yi, acc[k]);
++            }
++        }
++    }
++
++    __shared__ double smem[kAccN][kWarps];
++    const int lane = tid & 31;
++    const int warp = tid >> 5;
++#pragma unroll
++    for (int k = 0; k < kAccN; ++k) {
++        if (kStaticR > 0 || k < r) {
++            const double wsum = warp_sum_f64((double) acc[k]);
++            if (lane == 0) smem[k][warp] = wsum;
++        }
++    }
++    __syncthreads();
++
++    float cs[kAccN];
++    const double sd = (double) s;
++#pragma unroll
++    for (int k = 0; k < kAccN; ++k) {
++        if (kStaticR > 0 || k < r) {
++            double tot = 0.0;
++#pragma unroll
++            for (int w = 0; w < kWarps; ++w) tot += smem[k][w];
++            cs[k] = (float) (sd * tot);
++        } else {
++            cs[k] = 0.0f;
++        }
++    }
++
++#pragma unroll
++    for (int j = 0; j < kRegCap; ++j) {
++        const int i = tid + j * kThreads;
++        if (i < D) {
++            float yi = y_reg[j];
++#pragma unroll
++            for (int k = 0; k < kAccN; ++k) {
++                if (kStaticR > 0 || k < r) {
++                    yi = fmaf(-cs[k], B[(size_t) k * D + i], yi);
++                }
++            }
++            row[i] = yi;
++        }
++    }
++    for (int i = tid + kRegCap * kThreads; i < D; i += kThreads) {
++        float yi = row[i];
++#pragma unroll
++        for (int k = 0; k < kAccN; ++k) {
++            if (kStaticR > 0 || k < r) {
++                yi = fmaf(-cs[k], B[(size_t) k * D + i], yi);
++            }
++        }
++        row[i] = yi;
++    }
++}
++
++template <int kStaticR>
++__global__ void __launch_bounds__(kThreads)
++proj_edit_rows_kernel(float* __restrict__ y, const float* __restrict__ B, int D, int r, float s) {
++    proj_edit_row_stage<kStaticR>(y + (size_t) blockIdx.x * D, B, D, r, s, threadIdx.x);
++}
++
++}  // namespace
++
++void proj_edit_rows(float* y, const float* B, int T, int D, int r, float s, void* stream) {
++    if (!y || !B || T <= 0 || D <= 0 || r <= 0 || r > kProjEditMaxRank || s == 0.0f) return;
++    cudaStream_t st = (cudaStream_t) stream;
++    switch (r) {
++        case 1: proj_edit_rows_kernel<1><<<T, kThreads, 0, st>>>(y, B, D, 1, s); break;
++        case 2: proj_edit_rows_kernel<2><<<T, kThreads, 0, st>>>(y, B, D, 2, s); break;
++        case 4: proj_edit_rows_kernel<4><<<T, kThreads, 0, st>>>(y, B, D, 4, s); break;
++        default: proj_edit_rows_kernel<0><<<T, kThreads, 0, st>>>(y, B, D, r, s); break;
++    }
++}
++
++}  // namespace basalt::models::deepseek41
+diff --git a/src/models/deepseek41/proj_edit.hpp b/src/models/deepseek41/proj_edit.hpp
+new file mode 100644
+index 0000000..90f9c3d
+--- /dev/null
++++ b/src/models/deepseek41/proj_edit.hpp
+@@ -0,0 +1,66 @@
++// src/models/deepseek41/proj_edit.hpp - runtime rank-r output-projection edits (y' = y - s B (B^T y)).
++#pragma once
++
++#include <array>
++#include <cstddef>
++#include <cstdint>
++#include <string>
++#include <vector>
++
++namespace basalt::models::deepseek41 {
++
++constexpr int kProjEditMaxRank = 16;
++
++enum class ProjEditSite : int {
++    AttnWoB = 0,
++    FfnSharedDown = 1,
++};
++
++/// Parsed projection edit in host memory. Basis columns are stored column-major [r][D] (element (i, k) at k * D + i)
++/// so warp loads along D are coalesced on the GPU.
++struct ProjEditHost {
++    int n_layers = 0;
++    int n_embd = 0;
++    bool shared_basis = false;         ///< true when all layers share a single basis matrix
++    std::vector<float> bases;          ///< concatenated FP32 column-major [r][D] basis matrices
++    std::vector<size_t> basis_offset;  ///< float offset into `bases` per unique basis slot
++    std::vector<int> basis_rank;       ///< rank r in [1, kProjEditMaxRank] per unique basis slot
++    std::vector<int> layer_basis;      ///< [n_layers] basis slot index per layer, or -1 if unused
++    std::vector<float> scale_wo_b;     ///< [n_layers] strength for attn_output_b
++    std::vector<float> scale_shexp;    ///< [n_layers] strength for ffn_down_shexp
++    int active_wo_b = 0;               ///< count of layers with scale_wo_b != 0
++    int active_shexp = 0;              ///< count of layers with scale_shexp != 0
++    int min_rank = 0;
++    int max_rank = 0;
++    int n_bases = 0;
++    double max_norm_err = 0.0;         ///< max_b,k | ||b_k||_2 - 1 | across loaded bases
++    double max_orth_err = 0.0;         ///< max_b,j<k | b_j . b_k | across loaded bases
++};
++
++/// Device-resident copy of a loaded projection edit, replicated onto each active compute card (1 or 2 in split mode).
++struct ProjEditDevice {
++    int n_layers = 0;
++    int n_embd = 0;
++    std::array<float*, 2> d_bases {nullptr, nullptr};
++    std::array<int, 2> devices {-1, -1};
++    std::vector<size_t> basis_offset;
++    std::vector<int> basis_rank;
++    std::vector<int> layer_basis;
++    std::vector<float> scale_wo_b;
++    std::vector<float> scale_shexp;
++
++    bool active() const { return d_bases[0] != nullptr; }
++};
++
++/// Loads and validates a projection edit file (uncompressed .npz or .safetensors).
++/// When expected_layers > 0 or expected_embd > 0, verifies the edit matches the loaded model geometry.
++bool load_proj_edit(const std::string& path, int expected_layers, int expected_embd, ProjEditHost& out,
++                    std::string& err);
++
++/// In-place output-side rank-r projection edit on T contiguous FP32 rows y[T][D]:
++///   y[t] <- y[t] - s * B * (B^T * y[t])
++/// where B is column-major [r][D] (column k at B + k * D), 1 <= r <= kProjEditMaxRank.
++/// No-op when s == 0, T <= 0, D <= 0, or r <= 0.
++void proj_edit_rows(float* y, const float* B, int T, int D, int r, float s, void* stream);
++
++}  // namespace basalt::models::deepseek41
+diff --git a/src/program/cli/flag_help.inc b/src/program/cli/flag_help.inc
+index f41e1d9..0423bb2 100644
+--- a/src/program/cli/flag_help.inc
++++ b/src/program/cli/flag_help.inc
+@@ -154,6 +154,8 @@
+ "                       the N most routed by the shipped ranking takes 32, 64, 96 or 128 (default 32; 0 = all);\n"
+ "                       one that caches hot experts on the main card takes its slots, 0 to 128 (more is 128;\n"
+ "                       default and any negative N: sized by the card's free VRAM)\n"
++"  --proj-edit FILE     runtime rank-r output-projection edit (.npz or .safetensors) applied\n"
++"                       in FP32 after attn_output_b and ffn_down_shexp (zero disk mutation)\n"
+ "  --relaxed-drafting [P]  sampled requests keep a draft the target gives probability >= P even when\n"
+ "                       the target's own draw differs: faster, but NOT the exact sampling distribution\n"
+ "                       (docs/precision/qwen38-flash-next.md#relaxed-drafting).\n"
+diff --git a/src/program/generate/adapter.cpp b/src/program/generate/adapter.cpp
+index 5483d39..ab346b0 100644
+--- a/src/program/generate/adapter.cpp
++++ b/src/program/generate/adapter.cpp
+@@ -464,6 +464,7 @@ bool load_request(const basalt::program::CommonOptions& o, const basalt::core::M
+     lreq.kv = o.kv;
+     lreq.adapters = o.adapters;
+     lreq.ple_io = o.ple_io;
++    lreq.proj_edit = o.proj_edit;
+     lreq.ple_row_cache = o.engram_cache_rows;
+     lreq.rope = o.rope;
+     lreq.route = o.route;

@@ -1,0 +1,12 @@
+**
+!panel/
+!panel/server/**
+!panel/web/**
+!plugin-sdk/**
+**/node_modules
+**/dist
+**/.env*
+**/data
+**/.git
+**/*.key
+**/*.pem

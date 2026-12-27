@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Heliostat · Colab 单账号一键部署与插件控制面板</title>
+  <style>
+    :root { --bg:#0d1117; --card:#161b22; --border:#30363d; --fg:#e6edf3; --muted:#8b949e; --accent:#58a6ff; --ok:#3fb950; --warn:#d29922; --err:#f85149; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--fg); line-height:1.5; }
+    header { display:flex; justify-content:space-between; align-items:center; padding:16px 24px; border-bottom:1px solid var(--border); background:#0b0f14; }
+    header h1 { margin:0; font-size:18px; letter-spacing:0.3px; }
+    .tag { font-size:12px; padding:3px 9px; border-radius:999px; border:1px solid var(--border); color:var(--accent); }
+    main { max-width:1180px; margin:20px auto; padding:0 20px 40px; display:grid; gap:16px; grid-template-columns:repeat(auto-fit,minmax(340px,1fr)); }
+    .card { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:18px; }
+    .card h2 { margin:0 0 12px; font-size:15px; display:flex; justify-content:space-between; align-items:center; }
+    .row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin:8px 0; }
+    label { font-size:13px; color:var(--muted); display:block; margin-bottom:4px; }
+    select, button { background:#21262d; color:var(--fg); border:1px solid var(--border); border-radius:8px; padding:8px 12px; font-size:13px; }
+    button { cursor:pointer; font-weight:600; }
+    button.primary { background:var(--accent); color:#0b0f14; border-color:var(--accent); }
+    button.primary:hover { filter:brightness(1.08); }
+    .metric-grid { display:grid; grid-template-columns:repeat(2,1fr); gap:10px; margin-top:10px; }
+    .metric { background:#0d1117; border:1px solid var(--border); border-radius:8px; padding:10px 12px; }
+    .metric .k { font-size:12px; color:var(--muted); }
+    .metric .v { font-size:18px; font-weight:700; margin-top:2px; }
+    .progress-bar { height:8px; background:#21262d; border-radius:999px; overflow:hidden; margin-top:6px; }
+    .progress-fill { height:100%; background:var(--ok); transition:width 0.3s ease; }
+    .badge { font-size:11px; padding:2px 8px; border-radius:999px; background:#21262d; color:var(--muted); }
+    .badge.ok { color:var(--ok); border:1px solid #238636; }
+    .badge.warn { color:var(--warn); border:1px solid #9e6a03; }
+    pre { background:#0d1117; border:1px solid var(--border); border-radius:8px; padding:10px; font-size:12px; overflow:auto; max-height:220px; }
+    table { width:100%; border-collapse:collapse; font-size:12px; margin-top:8px; }
+    th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--border); }
+    th { color:var(--muted); }
+
+    main { grid-template-columns:1fr; } .card { min-width:0; overflow-wrap:anywhere }
+    .cards {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(305px,100%),1fr));gap:12px}
+    button:hover {border-color:var(--accent)} button:disabled {opacity:.5} input, select {max-width:100%}
+    .row {font-size:13px} h3 {font-size:14px;margin:6px 0;color:var(--accent)} progress {width:100%;accent-color:var(--ok)}
+    #notice {position:sticky;bottom:8px;padding:10px;background:#21262d;border-left:3px solid var(--accent);font-size:13px}
+  </style></head><body>
+  <header><h1>Heliostat · 单账号控制台</h1><span class="tag">MPL-2.0 · 离线演练 · 0 CU</span></header>
+  <main>
+    <section class="card"><h2>Basalt · STQ-Trellis v8 <span class="badge">G4 / sm_120</span></h2>
+      <p>外置 103 GiB IQ4_NL Engram · --ple-file · --max-running 10</p>
+      <p>权重源：公开 Hugging Face · 原生 hf-xet · 匿名下载，个人画像仅保留在本地面板</p>
+      <button class="primary" onclick="run('/api/deploy',{})">一键生成部署计划</button>
+      <span class="tag">仅预览，不启动运行时</span>
+      <details id="result"><summary>操作详情</summary><pre id="action-output">等待操作</pre></details>
+    </section>
+    <section><div class="row"><b>热插拔插件</b><button onclick="refreshAll()">刷新</button>Google 登录仅模拟，官方运行时未授权。CU 来自本地账本。</div>
+      <div class="cards" id="views-list"></div></section>
+    <section class="card"><h2>Layer 1 · 六类指标 <span id="remaining" class="badge"></span></h2>
+      <div class="row"><button onclick="action('eval-telemetry','deep_capture',{seconds:30})">Layer 2 · 请求深采 30 秒</button>随下方场景切换，NA 表示未采集</div>
+      <div id="metrics" class="cards"></div></section>
+    <section class="card" style="grid-column:1/-1">
+      <h2>专家路由 · 40 层 × 384 专家 <button id="export-experts" disabled>导出 expert-profile.json</button></h2>
+      <select id="expert-domain"><option value="all">全部场景</option><option value="agents10">十路 Agent</option><option value="code">代码</option><option value="defense">防御工程</option><option value="writing">写作</option><option value="general">通用</option></select>
+      <span id="expert-summary" aria-live="polite">等待采样</span>
+      <canvas id="expert-map" width="1152" height="240" style="width:100%;margin-top:12px"></canvas>
+    </section>
+    <section class="card" style="grid-column:1/-1">
+
+      <h2>十槽调优 · L1 / L2 审批</h2>
+      <div class="row"><button onclick="run('/api/autotune/plan',{})">L1 · 生成预热计划</button>
+      <label>L2 · 校准与容量 JSON（sensitivity、pool、budget）<input type="file" id="calibration" accept=".json"></label>
+      <button onclick="fromFile('calibration','plan')">L2 · 生成混精计划</button></div>
+      <p id="plan-summary">等待路由样本</p>
+      <p id="approval-state"></p>
+      <div class="row"><button onclick="run('/api/autotune/approve',{})">批准待审候选</button>
+      <label>提交证据 JSON · 60s 冒烟、双域门禁，L2 另需配对产物和布局验真<input type="file" id="evidence" accept=".json"></label>
+      <button onclick="fromFile('evidence','commit')">校验并提交</button>
+      <button onclick="run('/api/autotune/rollback',{})">回滚上一版</button></div>
+    </section><div id="notice" role="status">本地模式 · 未执行付费操作</div></main>
+  <script>
+    const domainPick=document.getElementById("expert-domain"), exportBtn=document.getElementById("export-experts");
+    const grid=document.getElementById("expert-map"), brush=grid.getContext("2d"), summary=document.getElementById("expert-summary");
+    let currentProfile=null, requestNumber=0;
+    async function loadExperts(){
+      const seq=++requestNumber;
+      try {
+        const r=await fetch("/api/telemetry/experts?domain="+domainPick.value,{cache:"no-store"});
+        if(!r.ok) throw Error();
+        const p=await r.json(); if(seq!==requestNumber)return;
+        currentProfile=p; const max=Math.max(1,...p.hits), sum=p.hits.reduce((a,b)=>a+b,0);
+        exportBtn.disabled=!sum; summary.textContent=sum?`路由 ${sum.toLocaleString()} 次 · 颜色越亮越热，悬停查看计数`:`尚无此场景样本`;
+        p.hits.forEach((v,i)=>{brush.fillStyle=`hsl(167 78% ${7+65*Math.log1p(v)/Math.log1p(max)}%)`;brush.fillRect(i%384*3,Math.floor(i/384)*6,3,6)});
+      } catch {if(seq===requestNumber){exportBtn.disabled=true;currentProfile=null;brush.clearRect(0,0,1152,240);summary.textContent="遥测不可用"}}
+    }
+    grid.onmousemove=e=>{if(!currentProfile)return;const x=Math.floor(e.offsetX*384/grid.clientWidth),y=Math.floor(e.offsetY*40/grid.clientHeight);grid.title=`层 ${y} · 专家 ${x} · ${currentProfile.hits[y*384+x]} 次`};
+    exportBtn.onclick=()=>{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(currentProfile)],{type:"application/json"}));a.download="expert-profile.json";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
+
+    const byId=id=>document.getElementById(id);
+    function add(parent,tag,label,cls=""){
+      const el=document.createElement(tag); el.className=cls; el.textContent=label??""; parent.append(el); return el;
+    }
+    function button(parent,label,fn){add(parent,"button",label).onclick=fn}
+    async function request(path,body){
+      const r=await fetch(path,body===undefined?{cache:"no-store"}:{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+      const data=await r.json();
+      if(!r.ok || data.ok===false) throw Error(data.error||data.plugin?.last_error||r.status);
+      return data;
+    }
+    const notice=message=>byId("notice").textContent=message;
+    async function fromFile(id,operation){
+      try {
+        const file=byId(id).files[0]; if(!file) throw Error("请先选择 JSON 文件");
+        const payload=JSON.parse(await file.text());
+        if(operation==="plan"&&!payload?.sensitivity) throw Error("L2 需要 sensitivity");
+        await run("/api/autotune/"+operation,payload);
+      } catch(e){notice(e.message)}
+    }
+    async function run(path,body){
+      try {
+        const data=await request(path,body), p=data.result;
+        byId("action-output").textContent=JSON.stringify(data,null,2);
+        byId("result").open=path==="/api/deploy";
+        if(path.startsWith("/api/autotune/")){
+          byId("plan-summary").textContent=`${path.split("/").pop()} · L${p.level??"—"} · 预热 ${p.warm_ids?.length??0} · 升/降 ${p.promote?.length??0}/${p.demote?.length??0} · 容量变化 ${p.estimated_delta_bytes??"NA"} B`;
+          if(path.endsWith("/plan")){
+      const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(p)],{type:"application/json"}));a.download="startup-plan.json";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+          }
+        }
+        notice(path+" · 离线操作成功，详情见顶部"); await refreshAll();
+      } catch(e){notice(e.message); await refreshAll()}
+    }
+    const action=(id,name,params={})=>run(`/api/actions/${id}/${name}`,params);
+    function render(parent,node,id){
+      const box=add(parent,"div","",node.type);
+      switch(node.type){
+        case "stack": case "row": node.children.forEach(child=>render(box,child,id)); break;
+        case "text": box.textContent=node.value; break;
+        case "badge": box.textContent=node.label; box.classList.add(node.tone||"muted"); break;
+        case "metric": add(box,"div",node.label,"k"); add(box,"div",`${node.value??"NA"} ${node.unit||""}`,"v"); break;
+        case "progress": box.textContent=node.label+" · "+node.detail; Object.assign(add(box,"progress"),{max:100,value:node.percent}); break;
+        case "table": {
+          const table=add(box,"table"); [node.columns,...node.rows].forEach((row,i)=>{
+            const tr=add(table,"tr"); row.forEach(cell=>add(tr,i?"td":"th",cell));
+          }); break;
+        }
+        case "actions": box.className="row"; node.items.forEach(item=>button(box,item.label,()=>action(id,item.id))); break;
+      }
+    }
+    async function refreshAll(){
+      try {
+        const [{plugins},{views}]=await Promise.all([request("/api/plugins"),request("/api/views")]);
+        const root=byId("views-list");root.replaceChildren();
+        for(const {id,status,version} of plugins){
+          const card=add(root,"article","","card"), heading=add(card,"h2",id);
+          button(heading,"热重载",()=>run(`/api/plugins/${id}/reload`,{}));
+          add(card,"small",`${status} · v${version}`,"tag");
+          for(const entry of views.filter(v=>v.plugin_id===id)){
+            if(entry.valid) render(card,entry.view,id); else add(card,"p",entry.errors.join("; "));
+          }
+          if(id==="colab-auth") button(card,"断开账号",()=>action(id,"revoke"));
+          if(id==="colab-single-rollover"){
+            const row=add(card,"div","","row");
+            button(row,"23h 预热",()=>action(id,"tick_rollover",{uptime_hours:23}));
+            button(row,"3 绿切流",()=>action(id,"tick_rollover",{green_health_passes:3,inflight_sse:1}));
+            button(row,"排空旧节点",()=>action(id,"tick_rollover",{inflight_sse:0}));
+            button(row,"重置",()=>action(id,"reset"));
+          }
+        }
+        const {result:s}=await request("/api/autotune/status");
+        byId("approval-state").textContent=`当前 ${s.current.level?"L"+s.current.level:"基线"} · 候选 ${s.pending?"L"+s.pending.level+(s.approved?" 已批准":" 待审批"):"无"} · ${s.prior===null?"无可回滚版本":"可回滚"}`;
+      } catch(e){notice(e.message)}
+      loadMetrics(); loadExperts();
+    }
+    async function loadMetrics(){
+      const root=byId("metrics"), badge=byId("remaining");
+      try {
+        const {result}=await request("/api/actions/eval-telemetry/monitor",{});
+        badge.textContent=`深采剩余 ${Math.ceil(result.remaining_s)}s · ${result.timeline.length} 条`;
+        root.replaceChildren();
+        for(const [key,title] of Object.entries({scheduler:"调度",kv:"KV 缓存",moe:"MoE 路由",engram:"Engram",dspark:"DSpark",hardware:"硬件与 CU"})){
+          const tile=add(root,"section","","metric");add(tile,"h3",title);
+          for(const [domain,groups] of Object.entries(result.samples)){
+            if(!["all",domain].includes(domainPick.value)) continue;
+            for(const [k,v] of Object.entries(groups[key]||{})) add(tile,"div",`${domain} · ${k}: ${v}`,"k");
+          }
+          if(tile.childElementCount===1) add(tile,"small","NA");
+        }
+      } catch {root.replaceChildren(); badge.textContent="遥测不可用"}
+    }
+    domainPick.onchange=()=>{exportBtn.disabled=true;loadExperts();loadMetrics()};
+    refreshAll();setInterval(loadExperts,30000);setInterval(loadMetrics,5000);
+  </script></body></html>

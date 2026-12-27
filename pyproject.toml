@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "heliostat"
+dynamic = ["version"]
+description = "Single-card MoE deployment planning, evaluation and budget controls"
+requires-python = ">=3.10"
+license = "MPL-2.0"
+
+[project.scripts]
+heliostat = "heliostat.cli:main"
+
+[tool.setuptools]
+packages = ["heliostat", "heliostat.panel", "bench", "colab", "host", "pack", "runtime",
+            "examples", "plugins", "sdk", "skill", "tools"]
+include-package-data = false
+
+[tool.setuptools.dynamic]
+version = {attr = "heliostat.__version__"}
+
+[tool.setuptools.package-data]
+"heliostat.panel" = ["index.html"]
+bench = ["defense-writing-v1.jsonl"]
+examples = ["ledger.json"]
+host = ["static/index.html"]
+plugins = ["*/manifest.json", "*/plugin.py", "eval_telemetry/*.py", "eval_telemetry/*.cpp"]
+sdk = ["plugin-kit/*.py", "plugin-kit/schema/*.json"]
+skill = ["SKILL.md"]

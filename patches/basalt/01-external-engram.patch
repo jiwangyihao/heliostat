@@ -1,0 +1,140 @@
+--- a/src/program/cli/arguments.cpp
++++ b/src/program/cli/arguments.cpp
+@@ -1,3 +1,6 @@
++#ifdef SHARDSPRINT_EXT
++#include "hooks.hpp"
++#endif
+ #include "arguments.hpp"
+ #include "help.hpp"
+ #include "tokens.hpp"
+@@ -358,8 +361,14 @@
+ std::optional<int> parse_options(int argc, char** argv, CommonOptions& o, const model::ModelAdapter* adapter) {
++#ifdef SHARDSPRINT_EXT
++    shardsprint::begin_parse();
++#endif
+     bool have_tokens = false;
+     const char* arch = adapter != nullptr ? adapter->arch() : nullptr;
+     for (int i = 1; i < argc; ++i) {
+         const std::string a = argv[i];
++#ifdef SHARDSPRINT_EXT
++        if (a == "--ple-file") { if (!shardsprint::consume(argc, argv, i)) return 2; continue; }
++#endif
+         model::FlagArgs args(argc, argv, i);
+         // An unknown flag is an ERROR and not a warning: a typo'd `--max-neww` that silently generated 16
+         // tokens would look like a working run.  A flag another model takes is unknown to this one.
+@@ -374,6 +383,9 @@
+         if (!model::read_flag(*row, arch, args, value, code)) return code;
+         if (const std::optional<int> done = store_flag(*row, value, a, args, o, adapter, have_tokens)) return done;
+     }
++#ifdef SHARDSPRINT_EXT
++    if (!shardsprint::configure(arch, o.ple_io_given, o.ple_io)) return 2;
++#endif
+     if (!o.plan_reclaim.empty() && !o.gpu_plan) {
+         basalt::log::error("basalt", "--plan-reclaim-mib: only with --gpu-plan");
+         return 2;
+--- a/src/models/deepseek41/pack.cpp
++++ b/src/models/deepseek41/pack.cpp
+@@ -1,3 +1,6 @@
++#ifdef SHARDSPRINT_EXT
++#include "hooks.hpp"
++#endif
+ // src/models/deepseek41/pack.cpp - reads the DeepSeek-V4.1 pack's meta section.
+ #include "models/deepseek41/pack.hpp"
+ 
+@@ -198,6 +201,9 @@
+         if (const Json* s = t.get("section"); s && s->is_string()) section = s->s;
+         const core::ModelFile::Section* sec = p.file.find(section);
+         if (!sec) {
++#ifdef SHARDSPRINT_EXT
++            if (shardsprint::table.data() && name == "per_layer_token_embd.weight" && section == "engram") continue;
++#endif
+             err = path + ": tensor " + name + " names a missing section " + section;
+             return false;
+         }
+@@ -341,6 +347,10 @@
+         const Json* sec_j = ej->get("section");
+         const std::string sec_name = sec_j && sec_j->is_string() ? sec_j->s : "engram";
+         const core::ModelFile::Section* sec = p.file.find(sec_name);
++#ifdef SHARDSPRINT_EXT
++        core::ModelFile::Section external;
++        shardsprint::substitute(external, sec);
++#endif
+         if (!sec) {
+             err = path + ": meta.engram names a missing section";
+             return false;
+@@ -370,6 +377,9 @@
+             return false;
+         }
+         e.row_bytes = (uint32_t) row_bytes_u;
++#ifdef SHARDSPRINT_EXT
++        if (!shardsprint::bind_table(e, err)) return false;
++#endif
+         if (e.rows > sec->bytes / (uint64_t) e.row_bytes) {
+             err = path + ": meta.engram rows exceed its section size";
+             return false;
+@@ -421,6 +431,9 @@
+         }
+         e.present = true;
+     }
++#ifdef SHARDSPRINT_EXT
++    if (!shardsprint::validate(p.engram, err)) return false;
++#endif
+     return true;
+ }
+ 
+--- a/src/models/deepseek41/model.cpp
++++ b/src/models/deepseek41/model.cpp
+@@ -1,3 +1,6 @@
++#ifdef SHARDSPRINT_EXT
++#include "hooks.hpp"
++#endif
+ // src/models/deepseek41/model.cpp - loads a DeepSeek-V4.1 pack onto the GPU.
+ #include "basalt/models/vram_reserve.hpp"
+ #include "basalt/program/flag_rules.hpp"
+@@ -183,6 +186,10 @@
+         const EngramInfo& e = pack_.engram;
+         // under --ple-io ram its RAM is taken and held here, before the context and the tier are sized, and its bytes
+         // are a part of the start's one pass
++#ifdef SHARDSPRINT_EXT
++        if (shardsprint::table.data()) return shardsprint::dispatch(*engram_, e, ple_ram, err);
++        if (!ple_ram && !shardsprint::allow_direct(e.path, err)) return false;
++#endif
+         if (ple_ram) {
+             if (!engram_ram_.open(e.path, e.file_offset, e.rows * (uint64_t) e.row_bytes, core::RamTable::kNgramPart, plan, err) ||
+                 !engram_->open_ram(engram_ram_.data(), e.rows, err, e.row_bytes))
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -175,6 +175,10 @@
+ include(${CMAKE_CURRENT_LIST_DIR}/cmake/artifact_tools.cmake)
+ include(${CMAKE_CURRENT_LIST_DIR}/cmake/core_libs.cmake)
+ include(${CMAKE_CURRENT_LIST_DIR}/cmake/programs.cmake)
++if(SHARDSPRINT_EXT)
++  set(SHARDSPRINT_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../src/shardsprint" CACHE PATH "ShardSprint sources")
++  add_subdirectory("${SHARDSPRINT_DIR}" shardsprint)
++endif()
+ if(BUILD_TESTING)
+ include(${CMAKE_CURRENT_LIST_DIR}/cmake/tests_runs_kernels.cmake)
+ include(${CMAKE_CURRENT_LIST_DIR}/cmake/tests_host.cmake)
+--- a/serve/config.py
++++ b/serve/config.py
+@@ -491,6 +491,8 @@
+ def check_engine_flags(words: list[str], known: set[str] | None, where: str) -> None:
+     """ValueError naming the first flag (a word starting with `--`) the engine rejects; value words are not names
+     (unchecked when the binary is unreadable)."""
++    if known is not None and "--ple-file" in words:
++        known = known | {"--ple-file"}  # SHARDSPRINT_EXT engine argument
+     for word in words:
+         if word in ("--gpu", "--gpu-mode", "--gpu-share"):
+             raise ValueError(f"{where}: {word[2:]} is a server setting ({word}, or \"{word[2:]}\" in a model entry)")
+--- a/src/core/model_file.cpp
++++ b/src/core/model_file.cpp
+@@ -517,6 +517,9 @@
+         if (const Json* sn = t.get("section"); sn != nullptr && sn->is_string()) {
+             sec = find(sn->s);
+             if (sec == nullptr) {
++#ifdef SHARDSPRINT_EXT
++                if (name == "per_layer_token_embd.weight" && sn->s == "engram") continue;
++#endif
+                 err = path_ + ": tensor " + name + " names a missing section " + sn->s;
+                 return false;
+             }

@@ -1,0 +1,25 @@
+From cb161380f799cf495d05b68d72da37fba5123331 Mon Sep 17 00:00:00 2001
+From: Heliostat Contributors
+Date: Sun, 27 Dec 2026 00:42:04 +0000
+Subject: [PATCH] program: add optional autotune registration point
+
+---
+ src/program/auto_plan.cpp | 5 +++++
+ 1 file changed, 5 insertions(+)
+
+diff --git a/src/program/auto_plan.cpp b/src/program/auto_plan.cpp
+index 90b906053fae855c87bb83d90275acd8f5286f8d..03a95505c87cef8714d9f2edf57b99a8bab72dfa 100644
+--- a/src/program/auto_plan.cpp
++++ b/src/program/auto_plan.cpp
+@@ -6,6 +6,11 @@
+ #include <algorithm>
+ #include <cstdio>
+ 
++#ifdef SHARDSPRINT_EXT
++#ifdef SHARDSPRINT_REGISTER_AUTOTUNE
++SHARDSPRINT_REGISTER_AUTOTUNE();
++#endif
++#endif
+ namespace basalt::program {
+ 
+ namespace {

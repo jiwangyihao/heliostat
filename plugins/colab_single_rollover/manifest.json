@@ -1,0 +1,28 @@
+{
+  "id": "colab-single-rollover",
+  "name": "Single-Account 23h Blue-Green Rollover Scheduler",
+  "version": "0.1.0",
+  "license": "MPL-2.0",
+  "entry": "plugin.py",
+  "kind": "scheduler",
+  "capabilities": ["scheduler.rollover", "gateway.route", "ui.panel"],
+  "contributes": {
+    "actions": [
+      {"id": "start_session", "label": "Register Active Blue Session"},
+      {"id": "tick_rollover", "label": "Evaluate 23h Rollover State"},
+      {"id": "reset", "label": "Reset Scheduler"}
+    ],
+    "panels": [
+      {"id": "rollover-panel", "title": "24h Auto-Rollover Scheduler"}
+    ]
+  },
+  "config_schema": {
+    "type": "object",
+    "properties": {
+      "prewarm_at_hours": {"type": "number", "default": 23.0},
+      "required_health_passes": {"type": "integer", "default": 3},
+      "drain_timeout_sec": {"type": "integer", "default": 60}
+    },
+    "required": ["prewarm_at_hours", "required_health_passes"]
+  }
+}

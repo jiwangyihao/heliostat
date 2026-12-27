@@ -1,0 +1,9 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Heliostat · 单卡工作台</title><style>body{background:#101b26;color:#e4f2f8;font:16px/1.65 system-ui;margin:7vh auto;padding:0 5%;max-width:820px}small{color:#65e4bd;letter-spacing:2px}section{padding:24px;background:#192b39;border-radius:16px}input,select,button{font:inherit;padding:9px 14px;margin:6px 2px;border-radius:9px;border:0}button{cursor:pointer;background:#cedde7}#go{background:#65e4bd}pre{white-space:pre-wrap;overflow-wrap:anywhere}</style>
+<small>HELIOSTAT　/　COLAB</small><h1>单卡工作台</h1><section>在本机终端运行 <code>colab usage</code> 完成 Google 授权。下方输入本地面板密钥。<p><input id="key" type="password" placeholder="HELIOSTAT_PANEL_KEY"><button data-path="status">连接面板</button></p>
+<select id="sessions" aria-label="已授权会话"></select><button id="go" data-path="deploy">部署到所选会话</button><button data-path="health">健康检查</button><button data-path="usage">查询 CU</button><pre id="out" aria-live="polite">等待连接</pre></section><p>本地接口 · POST /v1/chat/completions · 非流式</p>
+<script>const pick=id=>document.getElementById(id);document.querySelectorAll("button").forEach(button=>button.onclick=async()=>{
+const path=button.dataset.path;button.disabled=true;pick("out").textContent="处理中…";try{
+const res=await fetch("/"+path,{method:"POST",headers:{Authorization:"Bearer "+pick("key").value,"Content-Type":"application/json"},body:JSON.stringify({session:pick("sessions").value})});const data=await res.json();
+if(path==="status"&&res.ok)pick("sessions").replaceChildren(...data.sessions.map(s=>new Option(s,s)));pick("out").textContent=data.colab_usage??JSON.stringify(data,null,2);
+}catch{pick("out").textContent="连接失败，请检查本地服务"}finally{button.disabled=false}})</script></html>

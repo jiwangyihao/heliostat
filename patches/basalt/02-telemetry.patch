@@ -1,0 +1,25 @@
+From 0785d1ffda15574e2ddd265a74afef0a695e5753 Mon Sep 17 00:00:00 2001
+From: Heliostat Contributors
+Date: Sun, 27 Dec 2026 00:42:04 +0000
+Subject: [PATCH] program: add optional telemetry registration point
+
+---
+ src/program/engine_session.cpp | 5 +++++
+ 1 file changed, 5 insertions(+)
+
+diff --git a/src/program/engine_session.cpp b/src/program/engine_session.cpp
+index ac008f13ddd1e349aaa91231b5b3312c9287f8f3..38bddf5649a87be217716a2754d4484be4aaa4c5 100644
+--- a/src/program/engine_session.cpp
++++ b/src/program/engine_session.cpp
+@@ -22,6 +22,11 @@
+ #include <fstream>
+ #include <sstream>
+ 
++#ifdef SHARDSPRINT_EXT
++#ifdef SHARDSPRINT_REGISTER_TELEMETRY
++SHARDSPRINT_REGISTER_TELEMETRY();
++#endif
++#endif
+ namespace basalt::program {
+ 
+ namespace {

@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 240" fill="none" role="img" aria-label="Heliostat">
+  <defs>
+    <linearGradient id="bgD" x1="0" y1="0" x2="960" y2="240" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#070C14"/>
+      <stop offset="55%" stop-color="#0B131E"/>
+      <stop offset="100%" stop-color="#091920"/>
+    </linearGradient>
+    <radialGradient id="emberGlowD" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(120 120) scale(135 120)">
+      <stop offset="0%" stop-color="#FF6A23" stop-opacity="0.28"/>
+      <stop offset="50%" stop-color="#08C5A8" stop-opacity="0.12"/>
+      <stop offset="100%" stop-color="#08C5A8" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="rightAuraD" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(910 35) scale(190 160)">
+      <stop offset="0%" stop-color="#08C5A8" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#08C5A8" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="jade" x1="0" y1="0" x2="0.9" y2="1">
+      <stop stop-color="#08C5A8"/>
+      <stop offset="1" stop-color="#006478"/>
+    </linearGradient>
+    <linearGradient id="ember" x2="0.6" y2="1">
+      <stop stop-color="#FFD044"/>
+      <stop offset="1" stop-color="#FF6A23"/>
+    </linearGradient>
+    <linearGradient id="wordD" x1="236" y1="60" x2="600" y2="115" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="72%" stop-color="#E2F8F4"/>
+      <stop offset="100%" stop-color="#5EEAD4"/>
+    </linearGradient>
+    <linearGradient id="ruleD" x1="238" y1="0" x2="620" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#08C5A8"/>
+      <stop offset="48%" stop-color="#FF8A3D" stop-opacity="0.7"/>
+      <stop offset="100%" stop-color="#FF8A3D" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+
+  <rect x="2" y="2" width="956" height="236" rx="22" fill="url(#bgD)" stroke="#162635" stroke-width="1.5"/>
+
+  <!-- Subtle architectural solar-orbital watermark on right -->
+  <circle cx="910" cy="35" r="180" fill="url(#rightAuraD)"/>
+  <g stroke="#1E3A4A" opacity="0.45">
+    <circle cx="920" cy="120" r="82" stroke-width="1" stroke-dasharray="3 6"/>
+    <circle cx="920" cy="120" r="132" stroke-width="0.9"/>
+    <circle cx="920" cy="120" r="182" stroke-width="0.8" stroke-dasharray="2 8"/>
+  </g>
+  <line x1="212" y1="28" x2="212" y2="212" stroke="#162635" stroke-width="1"/>
+
+  <ellipse cx="120" cy="120" rx="135" ry="120" fill="url(#emberGlowD)"/>
+
+  <!-- Official Helix H emblem in dark obsidian tile -->
+  <rect x="44" y="46" width="148" height="148" rx="30" fill="#060A11" stroke="#182C3C" stroke-width="1.5"/>
+  <g transform="translate(62 64) scale(0.21875)">
+    <path fill="url(#jade)" d="M56 133Q56 94 96 78L199 36V157Q124 206 143 286Q153 330 200 357V410Q200 425 183 432L56 482Z"/>
+    <path fill="url(#jade)" d="M56 133Q56 94 96 78L199 36V157Q124 206 143 286Q153 330 200 357V410Q200 425 183 432L56 482Z" transform="rotate(180 256 256)"/>
+    <circle cx="256" cy="256" r="87" fill="url(#ember)"/>
+    <path fill="#03697B" d="M56 482V396L200 357V410Q200 425 183 432Z"/>
+    <path fill="#03697B" d="M456 30V116L312 155V102Q312 87 329 80Z"/>
+  </g>
+
+  <!-- Wordmark + Hero Tagline -->
+  <text x="238" y="108" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="62" font-weight="800" letter-spacing="-1.8" fill="url(#wordD)">Heliostat</text>
+  <rect x="240" y="124" width="380" height="2.2" rx="1.1" fill="url(#ruleD)"/>
+  <text x="240" y="154" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="17.5" font-weight="500" fill="#CBD5E1">Single-GPU DeepSeek-V4.1-Flash at extreme precision &amp; speed — fully managed.</text>
+
+  <!-- Jewel-toned spec pills -->
+  <g font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5" font-weight="600">
+    <rect x="240" y="174" width="122" height="26" rx="13" fill="#0F2629" stroke="#0F5257" stroke-width="1"/>
+    <text x="301" y="191" text-anchor="middle" fill="#2DD4BF">1M CONTEXT</text>
+
+    <rect x="372" y="174" width="150" height="26" rx="13" fill="#271910" stroke="#7C3A16" stroke-width="1"/>
+    <text x="447" y="191" text-anchor="middle" fill="#FDBA74">3-TIER ZERO SPILL</text>
+
+    <rect x="532" y="174" width="132" height="26" rx="13" fill="#10251C" stroke="#166534" stroke-width="1"/>
+    <text x="598" y="191" text-anchor="middle" fill="#86EFAC">425 TOK/S C=16</text>
+
+    <rect x="674" y="174" width="154" height="26" rx="13" fill="#131E33" stroke="#1E3A5F" stroke-width="1"/>
+    <text x="751" y="191" text-anchor="middle" fill="#93C5FD">HOT-SWAP PLUGINS</text>
+  </g>
+</svg>

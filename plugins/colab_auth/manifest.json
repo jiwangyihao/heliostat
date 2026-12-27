@@ -1,0 +1,27 @@
+{
+  "id": "colab-auth",
+  "name": "Colab Single-Account Auth & CU Monitor",
+  "version": "0.1.0",
+  "license": "MPL-2.0",
+  "entry": "plugin.py",
+  "kind": "auth",
+  "capabilities": ["auth.colab", "runtime.colab", "ui.panel"],
+  "contributes": {
+    "actions": [
+      {"id": "begin_oauth", "label": "Sign in with Google (Single Account)"},
+      {"id": "refresh_cu", "label": "Refresh CU Balance"},
+      {"id": "revoke", "label": "Disconnect Account"}
+    ],
+    "panels": [
+      {"id": "auth-panel", "title": "Colab Single-Account Auth"}
+    ]
+  },
+  "config_schema": {
+    "type": "object",
+    "properties": {
+      "cli_binary": {"type": "string", "default": "colab"},
+      "single_account_only": {"type": "boolean", "default": true}
+    },
+    "required": ["single_account_only"]
+  }
+}

@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: MPL-2.0
+if(NOT TARGET model_deepseek41 OR NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  message(FATAL_ERROR "SHARDSPRINT_EXT requires Linux and BASALT_MODEL_DEEPSEEK41")
+endif()
+add_library(shardsprint_ext STATIC external_engram.cpp)
+target_compile_features(shardsprint_ext PUBLIC cxx_std_17)
+target_include_directories(shardsprint_ext PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_compile_definitions(shardsprint_ext PUBLIC SHARDSPRINT_EXT)
+foreach(target basalt model_deepseek41 model_file)
+  target_link_libraries(${target} PRIVATE shardsprint_ext)
+endforeach()

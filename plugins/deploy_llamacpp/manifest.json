@@ -1,0 +1,25 @@
+{
+  "id": "deploy-llamacpp",
+  "name": "llama.cpp & ik_llama.cpp Universal DSpark Deployer",
+  "version": "0.1.0",
+  "license": "MPL-2.0",
+  "entry": "plugin.py",
+  "kind": "deploy",
+  "capabilities": ["deploy.recipe", "ui.panel"],
+  "contributes": {
+    "actions": [
+      {"id": "plan_deploy", "label": "Generate llama.cpp / ik_llama Plan"}
+    ],
+    "panels": [
+      {"id": "llamacpp-panel", "title": "llama.cpp / ik_llama Fallback Deployer"}
+    ]
+  },
+  "config_schema": {
+    "type": "object",
+    "properties": {
+      "default_engine": {"type": "string", "default": "llama", "enum": ["llama", "ik"]},
+      "enable_dspark": {"type": "boolean", "default": true}
+    },
+    "required": ["default_engine"]
+  }
+}

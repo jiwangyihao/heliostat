@@ -1,0 +1,17 @@
+{
+  "name": "@heliostat/plugin-sdk",
+  "version": "1.0.0",
+  "license": "MPL-2.0",
+  "type": "module",
+  "types": "./index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "default": "./index.js"
+    }
+  },
+  "files": [
+    "index.js",
+    "index.d.ts"
+  ]
+}

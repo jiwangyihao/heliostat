@@ -1,0 +1,63 @@
+{
+  "id": "eval-telemetry",
+  "name": "CU Telemetry & Defense/Writing Eval Gate",
+  "version": "0.1.0",
+  "license": "MPL-2.0",
+  "entry": "plugin.py",
+  "kind": "eval",
+  "capabilities": [
+    "eval.benchmark",
+    "telemetry.cu",
+    "ui.panel"
+  ],
+  "contributes": {
+    "actions": [
+      {
+        "id": "expert_delta",
+        "label": "Merge expert delta"
+      },
+      {
+        "id": "expert_profile",
+        "label": "Export expert profile"
+      },
+      {
+        "id": "cu_summary",
+        "label": "Read Sanitized CU Ledger"
+      },
+      {
+        "id": "eval_gate_status",
+        "label": "Check Defense+Writing Eval Dataset"
+      },
+      {
+        "id": "sample",
+        "label": "sample"
+      },
+      {
+        "id": "deep_capture",
+        "label": "deep_capture"
+      },
+      {
+        "id": "monitor",
+        "label": "monitor"
+      }
+    ],
+    "panels": [
+      {
+        "id": "eval-panel",
+        "title": "CU & Defense/Writing Telemetry"
+      }
+    ]
+  },
+  "config_schema": {
+    "type": "object",
+    "properties": {
+      "require_nonnegative_delta": {
+        "type": "boolean",
+        "default": true
+      }
+    },
+    "required": [
+      "require_nonnegative_delta"
+    ]
+  }
+}

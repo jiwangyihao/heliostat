@@ -1,0 +1,50 @@
+{
+  "id": "autotune-experts",
+  "name": "Basalt expert autotune",
+  "version": "0.1.0",
+  "kind": "deploy",
+  "license": "MPL-2.0",
+  "entry": "plugin.py",
+  "capabilities": [
+    "deploy.recipe",
+    "ui.panel"
+  ],
+  "contributes": {
+    "actions": [
+      {
+        "id": "plan",
+        "label": "plan"
+      },
+      {
+        "id": "approve",
+        "label": "approve"
+      },
+      {
+        "id": "commit",
+        "label": "commit"
+      },
+      {
+        "id": "rollback",
+        "label": "rollback"
+      },
+      {
+        "id": "status",
+        "label": "Inspect plans and paired rollback history"
+      }
+    ],
+    "panels": [
+      {
+        "id": "tuning"
+      }
+    ]
+  },
+  "config_schema": {
+    "type": "object",
+    "properties": {
+      "auto": {
+        "type": "boolean",
+        "default": false
+      }
+    }
+  }
+}
