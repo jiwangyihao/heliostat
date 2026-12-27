@@ -6,6 +6,14 @@ export type Snapshot = {plugins: {id:string; version:string}[]; samples: Sample[
 export type Engine = {id:string;label:string;models:string[];extensions:string[];ready:boolean;enabled:boolean}
 export type Inventory = {active:string|null;engines:Engine[]}
 type Binding={connected:boolean;account?:{balance:number;rate:number;assignments:number;sessions:number;at:string;instances:{reference:string;hardware?:string;shape:string;variant:string}[]}}
+export type ColabAccountSummary = NonNullable<Binding["account"]> & {
+  id:string;ownerId:number;ownerRole:"admin"|"user";label?:string;enabled:boolean;
+  status:"connected"|"leased"|"cooldown"|"disabled";createdAt:string;connectedAt:string;
+  lastVerifiedAt?:string;lastUsedAt?:string;useCount:number;failureCount:number;
+  cooldownUntil?:string;leased:boolean;activeLeases:number
+}
+export type ColabLease={leaseId:string;accountId:string;actorUserId:number;actorRole:"admin"|"user";purpose?:string;createdAt:string;expiresAt:string}
+export type ColabRotationStatus={cursor:string|null;config:{maxConcurrentPerAccount:number;leaseTtlMs:number;cooldownBaseMs:number;cooldownMaxMs:number};accounts:ColabAccountSummary[];leases:ColabLease[]}
 export type Params = Record<string,unknown>
 
 export function connect(token:string,cookie=false) {
@@ -38,10 +46,17 @@ export function connect(token:string,cookie=false) {
     enable:(id:string,enabled:boolean)=>request(`engines/${encodeURIComponent(id)}/enabled`,{enabled}),
     plugins:()=>request<Pick<Snapshot,"plugins">>("plugins"),
     binding:()=>request<Binding>("colab/oauth/status"),
-    beginBinding:()=>request<{url:string}>("colab/oauth/begin",{}),
+    beginBinding:(label?:string,accountId?:string)=>request<{url:string}>("colab/oauth/begin",{...(label?{label}:{}),...(accountId?{accountId}:{})}),
     finishBinding:(code:string)=>request<Binding>("colab/oauth/finish",{code}),
     cancelBinding:()=>request("colab/oauth/cancel",{}),
     disconnectBinding:()=>request("colab/oauth/disconnect",{}),
+    accounts:()=>request<{accounts:ColabAccountSummary[]}>("colab/accounts"),
+    account:(id:string)=>request<{account:ColabAccountSummary}>("colab/accounts/"+encodeURIComponent(id)),
+    disconnectAccount:(id:string)=>request("colab/accounts/"+encodeURIComponent(id)+"/disconnect",{}),
+    setAccountEnabled:(id:string,enabled:boolean)=>request("colab/accounts/"+encodeURIComponent(id)+"/enabled",{enabled}),
+    rotationStatus:()=>request<{rotation:ColabRotationStatus}>("colab/rotation/status"),
+    acquireAccount:(purpose?:string,ttlMs?:number)=>request<{lease:ColabLease;account:ColabAccountSummary}>("colab/rotation/acquire",{...(purpose?{purpose}:{}),...(ttlMs?{ttlMs}:{})}),
+    releaseAccount:(leaseId:string,success=true,cooldownMs?:number)=>request<{account:ColabAccountSummary}>("colab/rotation/release",{leaseId,success,...(cooldownMs!==undefined?{cooldownMs}:{})}),
     googleStatus:()=>request<{configured:boolean;email?:string}>("google/status"),
     googleStart:()=>request<{url:string}>("google/start",{}),
     googleLogout:()=>request("google/logout",{}),

@@ -76,6 +76,7 @@ export async function buildApp(store:Store, opts:Options){
   const remaining=()=>Math.max(0,(until-Date.now())/1000);
   const versions=()=>Object.values(plugins).map(({id,version})=>({id,version:String(version)}));
   let tail=Promise.resolve();
+  let colabUserRoutes: ((path?: string) => boolean) | undefined;
   function serial<T>(fn:()=>Promise<T>){
     const result=tail.then(fn); tail=result.then(()=>{},()=>{}); return result;
   }
@@ -103,7 +104,7 @@ export async function buildApp(store:Store, opts:Options){
       if(user && opts.accounts && !asset){
         if(req.method!=="GET" && req.headers.origin!==opts.accounts.origin) return reply.code(403).send({error:"Origin denied"});
         if(path==="/api/chat")monitor.identify(req,{userId:user.id});
-        if(user.role!=="admin" && path!=="/api/usage/me" && path!=="/api/chat" && path!=="/api/chat/status")return reply.code(403).send({error:"Admin only"});
+        if(user.role!=="admin" && path!=="/api/usage/me" && path!=="/api/chat" && path!=="/api/chat/status" && !(colabUserRoutes?.(path)))return reply.code(403).send({error:"Admin only"});
 
         return;
       }
@@ -114,7 +115,7 @@ export async function buildApp(store:Store, opts:Options){
     api.get("/status",async()=>({plugins:versions(),samples:[...new Map((await store.recent("runtime",60)).reverse().map(s=>[s.domain,s])).values()],remaining_s:remaining()}));
     if(opts.accounts)registerUsage(api,store,opts.accounts);
     if(opts.accounts)registerGoogle(app,api);
-    if(opts.accounts&&opts.dataDir)await registerColab(api,opts.accounts,opts.dataDir,opts.pluginsDir);
+    if(opts.accounts&&opts.dataDir)colabUserRoutes=await registerColab(api,opts.accounts,opts.dataDir,opts.pluginsDir);
     registerChat(api,modelsApi.route,activeModels,modelsApi);
     api.get("/monitor",async()=>{
       if(!reading||Date.now()>=expires){reading=probe();expires=Date.now()+5000}

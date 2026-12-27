@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 import {useEffect,useState} from "react"
 import {createRoot} from "react-dom/client"
-import {Activity,LayoutDashboard,Puzzle,KeyRound,LogOut,MessageSquareText,Server,Users} from "lucide-react"
+import {Activity,Cloud,LayoutDashboard,Puzzle,KeyRound,LogOut,MessageSquareText,Server,Users} from "lucide-react"
 import {Mark,ThemeToggle} from "./Mark"
 import "./style.css"
 import {connect} from "./api"
@@ -10,10 +10,12 @@ import {Chat} from "./Chat"
 import {Instances} from "./Operations"
 import {MonitorPage,Overview} from "./MonitorPage"
 import {Extensions} from "./Extensions"
+import {ColabAccounts} from "./ColabAccounts"
 
 const views=[
   ["chat","对话","对话",MessageSquareText],
   ["keys","API 与密钥","密钥",KeyRound],
+  ["colab","Colab 账号","Colab",Cloud],
   ["overview","概览","概览",LayoutDashboard],
   ["instances","算力实例","实例",Server],
   ["metrics","实时观测","观测",Activity],
@@ -22,7 +24,7 @@ const views=[
 ] as const
 function Shell({username,admin,logout}:{username:string;admin:boolean;logout:()=>void}){
   const [api]=useState(()=>connect("",true))
-  const visible=views.slice(0,admin?views.length:2)
+  const visible=views.filter(([id])=>admin||id==="chat"||id==="keys"||id==="colab")
   const current=()=>admin&&/^#plugin-/.test(location.hash)?"plugins":visible.find(([id])=>location.hash===`#${id}`)?.[0]??"chat"
   const [view,setView]=useState(current)
   useEffect(()=>{
@@ -41,6 +43,7 @@ function Shell({username,admin,logout}:{username:string;admin:boolean;logout:()=
     <main className="workspace" data-view={view}>
       <div className="conversation" hidden={view!=="chat"}><Chat api={api}/></div>
       {view==="keys"&&<KeyPage/>}
+      {view==="colab"&&<ColabAccounts api={api} admin={admin}/>}
       {admin&&view==="overview"&&<Overview api={api}/>}
       {admin&&view==="instances"&&<Instances api={api}/>}
       {admin&&view==="metrics"&&<MonitorPage api={api}/>}
