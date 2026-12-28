@@ -9,7 +9,6 @@
 <p align="center">
   <a href="README.md"><strong>English</strong></a> &nbsp;·&nbsp;
   <a href="README.zh-CN.md">简体中文</a> &nbsp;·&nbsp;
-  <a href="https://github.com/jiwangyihao/heliostat-plugin-colab">Colab Auth Plugin</a> &nbsp;·&nbsp;
   <a href="https://github.com/jiwangyihao/basalt">Basalt Fork</a>
 </p>
 
@@ -36,7 +35,7 @@
 - **Verified Full 1M Context (`1,048,576` tokens)** — End-to-end start/middle/end needle retrieval passes `3/3` at `201K`, `403K`, `805K`, and **`957K`** tokens (`122.30 tok/s` decode at `957K`), while a **`3 × 250K` (`750K` live KV)** two-turn workload retains **`99.98%`** KV prefix cache and answers all three streams in **`1.077s`** total wall time.
 - **Extreme Throughput on Blackwell (`sm_120`)** — Powered by our [`basalt`](https://github.com/jiwangyihao/basalt) fork: up to **`425.23 tok/s`** aggregate at `C=16` (`STQ-1.75`), **`142–184 tok/s`** single-stream decode on the 1M 3-tier build, and `3.43×` TTFT speedup via live expert profiling and kernel tuning.
 - **Fully Managed Console & OpenAI Gateway** — Built-in TypeScript Web Console with Chat (adjustable thinking effort `max / high / low / none`), API key issuance, multi-member invites & token accounting, live slot/TTFT/TPS telemetry, and `Chat Completions` + `Responses (HTTP / SSE / WebSocket)` endpoints supporting up to `256K` output limits.
-- **Zero-Edit Hot-Swappable Plugin Architecture** — External plugins override built-in slots (`compute.colab`) via `HELIOSTAT_PLUGINS_DIR` and `plugins.config.json` with zero changes to the core repository. Fork [`heliostat-plugin-colab`](https://github.com/jiwangyihao/heliostat-plugin-colab) once and pull upstream fixes cleanly forever.
+- **Plugin overrides** — Override any plugin through its extension points without changing core code.
 - **First-Class CLI & Agent Skill** — Ships `python3 -m heliostat` (`doctor`, `plan`, `ledger`, `plugin`, `contract`) alongside a synced `skill/SKILL.md` for autonomous AI coding agents.
 
 ---
@@ -114,10 +113,10 @@
 ```mermaid
 flowchart LR
   Clients["Clients · IDE · Agents<br/>OpenAI Chat / Responses / WS"] --> Gateway["Heliostat Console & Gateway<br/>panel/server + panel/web"]
-  Gateway --> Slot["Slot Loader<br/>slot: compute.colab"]
-  Slot -->|"Default or External Override"| ColabPlugin["heliostat-plugin-colab<br/>core/ + strategy/ hooks"]
+  Gateway --> Slot["Plugin slots"]
+  Slot -->|Override| Provider["Provider implementation"]
   Gateway --> Deploy["Engine & Telemetry Plugins<br/>deploy_basalt · autotune · eval"]
-  ColabPlugin --> GPU["Single Colab GPU (G4 96 GB)<br/>+ Host DRAM + tmpfs Engram"]
+  Provider --> GPU["Single Colab GPU (G4 96 GB)<br/>+ Host DRAM + tmpfs Engram"]
   Deploy --> Basalt["Basalt Fork (sm_120)<br/>3-Tier STQ · 1M Context · 4M KV"]
   Basalt --> GPU
 ```
@@ -126,54 +125,39 @@ flowchart LR
 
 ## Zero-Edit Plugin Override
 
-Override the official Colab auth/compute plugin without touching a single line in `heliostat`.
+All plugins can be overridden through their host extension points without editing core code. For hosts with external slots, point `HELIOSTAT_PLUGINS_DIR` at a trusted directory containing `plugins.config.json`.
 
-**1. Create or fork a derived strategy from [`heliostat-plugin-colab`](https://github.com/jiwangyihao/heliostat-plugin-colab):**
-
-```ts
-import { createColabAuthPlugin } from "heliostat-plugin-colab";
-
-export default createColabAuthPlugin({
-  allowBegin: async (adminId) => adminId === 1,
-});
-```
-
-**2. Point `HELIOSTAT_PLUGINS_DIR` at the parent directory containing `plugins.config.json`:**
+Configuration template — substitute a slot and plugin ID registered by your host:
 
 ```json
 {
-  "compute.colab": {
-    "id": "colab-auth",
+  "<slot>": {
+    "id": "<plugin-id>",
     "trusted": true,
-    "entry": "heliostat-plugin-colab/dist/index.js"
+    "entry": "my-plugin/dist/index.js"
   }
 }
 ```
 
-Restart the server and Heliostat loads your plugin directly into the `compute.colab` slot.
+The entry must resolve inside the trusted directory. Restart the server to apply changes to startup-loaded slots.
 
 ---
 
 ## Quickstart
 
-### 1. Clone the Ecosystem Side-by-Side
+### 1. Clone the repositories side by side
 
 ```bash
 mkdir heliostat-workspace && cd heliostat-workspace
 git clone https://github.com/jiwangyihao/heliostat.git
-git clone https://github.com/jiwangyihao/heliostat-plugin-colab.git
 git clone https://github.com/jiwangyihao/basalt.git
 ```
 
-### 2. Build & Verify Console + Plugin Override
+### 2. Build and test the console
 
 ```bash
-(cd heliostat-plugin-colab && npm ci && npm run build && npm test)
 (cd heliostat/panel/server && npm ci && npm run build && npm test)
 (cd heliostat/panel/web    && npm ci && npm run build && npm test)
-
-# Cross-repo zero-edit override integration test
-node --test heliostat-plugin-colab/integration/override.test.mjs
 ```
 
 ### 3. CLI & Agent Skill
@@ -194,7 +178,6 @@ Agent skill specification lives at [`skill/SKILL.md`](skill/SKILL.md), sharing t
 | Repository | Role | License |
 |---|---|---|
 | **[`jiwangyihao/heliostat`](https://github.com/jiwangyihao/heliostat)** | Web Console, OpenAI/Responses/WS Gateway, Plugin Host & SDK, CLI/Skill, 3-Tier Packing & Benchmarks | `MPL-2.0` |
-| **[`jiwangyihao/heliostat-plugin-colab`](https://github.com/jiwangyihao/heliostat-plugin-colab)** | Standalone official Colab OAuth2 & compute plugin (`core/` + `strategy/` factory for clean forking & override) | `MPL-2.0` |
 | **[`jiwangyihao/basalt`](https://github.com/jiwangyihao/basalt)** | `sm_120` Blackwell inference engine fork with external Engram, live expert telemetry, autotune, `--proj-edit`, and 1M/4M KV configs | `MIT` |
 
 ---
@@ -204,7 +187,7 @@ Agent skill specification lives at [`skill/SKILL.md`](skill/SKILL.md), sharing t
 - [x] `STQ-3Tier-ZeroSpill` (`768×2.75 + 8,274×2.25 + 6,318×1.75` + `103 GiB` tmpfs Engram, `0` SSD spill)
 - [x] Full `1,048,576` (1M) context + `4M` KV pool (`957K 3/3` needle, `3×250K` `99.98%` KV retention in `1.077s`)
 - [x] Full-stack Console, OpenAI/Responses/WS Gateway (`256K` output limit, 4-tier reasoning effort), real-time observability & member analytics
-- [x] Standalone `heliostat-plugin-colab` & zero-edit external `slot="compute.colab"` override
+- [x] Plugin SDK, external slot loading and override tests
 - [ ] `Terminal-Bench 4.1`, `Terminal-Bench-Science 0.1`, and open offensive security benchmark suite with wide-trace profiling *(running now)*
 - [ ] Next-wave 1M-tuned `prefill-ttft` & `proj-edit-decode` CUDA kernel optimizations *(in active ABBA iteration)*
 

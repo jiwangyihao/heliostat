@@ -9,7 +9,6 @@
 <p align="center">
   <a href="README.md">English</a> &nbsp;·&nbsp;
   <a href="README.zh-CN.md"><strong>简体中文</strong></a> &nbsp;·&nbsp;
-  <a href="https://github.com/jiwangyihao/heliostat-plugin-colab">Colab 授权插件仓</a> &nbsp;·&nbsp;
   <a href="https://github.com/jiwangyihao/basalt">Basalt 引擎优化仓</a>
 </p>
 
@@ -36,7 +35,7 @@
 - **完整 1M 上下文实机贯通（`1,048,576` tokens）** — 单会话在 `201K`、`403K`、`805K` 与 **`957K`** 真实长度下首/中/尾检索全部 **`3 / 3` 精确命中**（`957K` 解码仍达 **`122.30 tok/s`**）；**`3 路 × 250K`（`750K` 同时在线 KV）** 两轮并发跨轮 KV 留存率 **`99.98%`**，三路并发追问总墙钟仅 **`1.077 秒`**。
 - **Blackwell（`sm_120`）极致推理吞吐** — 配合专属 [`basalt`](https://github.com/jiwangyihao/basalt) 引擎分支：`C=16` 并发聚合高达 **`425.23 tok/s`**（`STQ-1.75`），1M 三阶版单流解码 **`142–184 tok/s`**，首字延迟提速 `3.43×`。
 - **全自动托管控制台与多协议网关** — 内置 TypeScript 全栈控制台，支持对话体验（四档思考强度 `max / high / low / none`）、多成员邀请、独立 API 密钥签发与用量统计、实时槽位/首字/吞吐曲线，原生兼容 `Chat Completions` 与 `Responses (HTTP / SSE / WebSocket)`，单次输出上限 `256K`。
-- **零改主仓的热插拔覆写机制** — 通过 `HELIOSTAT_PLUGINS_DIR` 与 `plugins.config.json` 即可用外部插件直接接管 `compute.colab` 槽位。独立 Fork [`heliostat-plugin-colab`](https://github.com/jiwangyihao/heliostat-plugin-colab) 后，可长期自然同步上游更新而零修改主仓代码。
+- **插件覆写** — 所有插件都可以通过各自的扩展点被 override，无需修改核心代码。
 - **CLI 与 Agent Skill 同版同步** — 内置 `python3 -m heliostat` 命令行工具与配套 [`skill/SKILL.md`](skill/SKILL.md)，天然面向 AI Agent 自动化编排。
 
 ---
@@ -114,10 +113,10 @@
 ```mermaid
 flowchart LR
   Clients["客户端 · IDE · Agent<br/>OpenAI Chat / Responses / WS"] --> Gateway["Heliostat 控制台与网关<br/>panel/server + panel/web"]
-  Gateway --> Slot["能力槽位加载器<br/>slot: compute.colab"]
-  Slot -->|"默认加载或外部热覆写"| ColabPlugin["heliostat-plugin-colab<br/>core/ 上游层 + strategy/ 扩展点"]
+  Gateway --> Slot["Plugin slots"]
+  Slot -->|Override| Provider["Provider implementation"]
   Gateway --> Deploy["部署与观测插件<br/>deploy_basalt · autotune · eval"]
-  ColabPlugin --> GPU["Colab 单卡（G4 96 GB）<br/>+ Host DRAM + tmpfs Engram"]
+  Provider --> GPU["Colab 单卡（G4 96 GB）<br/>+ Host DRAM + tmpfs Engram"]
   Deploy --> Basalt["Basalt 优化分支（sm_120）<br/>三阶 STQ · 1M 上下文 · 4M KV"]
   Basalt --> GPU
 ```
@@ -126,54 +125,39 @@ flowchart LR
 
 ## 零改主仓插件覆写
 
-无需修改 `heliostat` 主仓任何代码，即可用派生版或自定义授权插件接管默认 Colab 插件。
+所有插件都可以通过其宿主提供的扩展点覆写，无需修改核心代码。对于支持外部槽位的宿主，将 `HELIOSTAT_PLUGINS_DIR` 指向受信目录，在其中创建 `plugins.config.json`。
 
-**1. 基于 [`heliostat-plugin-colab`](https://github.com/jiwangyihao/heliostat-plugin-colab) 派生策略（或直接 Fork 独立插件仓）：**
-
-```ts
-import { createColabAuthPlugin } from "heliostat-plugin-colab";
-
-export default createColabAuthPlugin({
-  allowBegin: async (adminId) => adminId === 1,
-});
-```
-
-**2. 将环境变量 `HELIOSTAT_PLUGINS_DIR` 指向包含 `plugins.config.json` 的父目录：**
+配置模板（占位符须换成当前宿主已注册的槽位与插件 ID）：
 
 ```json
 {
-  "compute.colab": {
-    "id": "colab-auth",
+  "<slot>": {
+    "id": "<plugin-id>",
     "trusted": true,
-    "entry": "heliostat-plugin-colab/dist/index.js"
+    "entry": "my-plugin/dist/index.js"
   }
 }
 ```
 
-重启服务端即可由新插件完整接管 `compute.colab` 槽位。
+入口必须位于受信目录内。服务端在启动时加载配置；修改后重启服务端。
 
 ---
 
 ## 快速上手
 
-### 1. 同级克隆三仓
+### 1. 同级克隆项目
 
 ```bash
 mkdir heliostat-workspace && cd heliostat-workspace
 git clone https://github.com/jiwangyihao/heliostat.git
-git clone https://github.com/jiwangyihao/heliostat-plugin-colab.git
 git clone https://github.com/jiwangyihao/basalt.git
 ```
 
-### 2. 构建并运行全套测试
+### 2. 构建并测试控制台
 
 ```bash
-(cd heliostat-plugin-colab && npm ci && npm run build && npm test)
 (cd heliostat/panel/server && npm ci && npm run build && npm test)
 (cd heliostat/panel/web    && npm ci && npm run build && npm test)
-
-# 跨仓派生插件零改主仓覆写端到端验证
-node --test heliostat-plugin-colab/integration/override.test.mjs
 ```
 
 ### 3. CLI 与 Agent Skill
@@ -189,12 +173,11 @@ Agent 技能规范位于 [`skill/SKILL.md`](skill/SKILL.md)，与 CLI 严格复�
 
 ---
 
-## 三仓生态
+## 项目仓库
 
 | 仓库 | 定位 | 协议 |
 |---|---|---|
 | **[`jiwangyihao/heliostat`](https://github.com/jiwangyihao/heliostat)** | 全栈控制台、OpenAI/Responses/WS 网关、动态插件宿主与 SDK、CLI/Skill、三阶权重打包与压测套件 | `MPL-2.0` |
-| **[`jiwangyihao/heliostat-plugin-colab`](https://github.com/jiwangyihao/heliostat-plugin-colab)** | 官方 Colab 授权与算力插件独立仓（`core/` + `strategy/` 工厂，支持独立 Fork 自然同步上游与外部覆写） | `MPL-2.0` |
 | **[`jiwangyihao/basalt`](https://github.com/jiwangyihao/basalt)** | Blackwell `sm_120` 推理引擎优化分支，集成外置 Engram、专家热度遥测、自动调优、`--proj-edit` 与 1M/4M KV 配置 | `MIT` |
 
 ---
@@ -204,7 +187,7 @@ Agent 技能规范位于 [`skill/SKILL.md`](skill/SKILL.md)，与 CLI 严格复�
 - [x] `STQ-3Tier-ZeroSpill`（`768×2.75 + 8,274×2.25 + 6,318×1.75` + `103 GiB` tmpfs Engram，零 SSD 溢盘）
 - [x] 完整 `1,048,576`（1M）上下文 + `4M` KV 池（`957K 3/3` 首中尾命中、`3×250K` `99.98%` 跨轮留存 `1.077s`）
 - [x] 全栈控制台、OpenAI/Responses/WS 网关（`256K` 输出上限、四档思考强度）、实时观测与成员用量统计
-- [x] `heliostat-plugin-colab` 独立拆仓与零改主仓 `slot="compute.colab"` 外部覆写
+- [x] 插件 SDK、外部槽位加载与覆写验证
 - [ ] `Terminal-Bench 4.1`、`Terminal-Bench-Science 0.1` 与开源攻防网安基准 + 全轨迹 Profile *（实跑中）*
 - [ ] 面向 1M 窗口的新一轮 `prefill-ttft` 与 `proj-edit-decode` CUDA 核级优化 *（迭代中）*
 
