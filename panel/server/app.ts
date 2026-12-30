@@ -3,6 +3,7 @@ import {catalog} from "./catalog.js";
 import {recordUsage,registerUsage} from "./usage.js";
 import {Monitor,probe} from "./monitor.js";
 import {Slots} from "./gateway-limits.js";
+import {registerCooccurrence} from "./engram-cooccur.js";
 import Fastify from "fastify";
 import staticFiles from "@fastify/static";
 import { randomUUID, timingSafeEqual } from "node:crypto";
@@ -173,6 +174,7 @@ export async function buildApp(store:Store, opts:Options){
       const target=selected();
       return target?ok(target.plan(req.body)):reply.code(404).send({error:"No active engine"});
     });
+    registerCooccurrence(api,store);
     api.post("/telemetry/deep_capture",async req=>{
       const {seconds}=z.strictObject({seconds:z.literal(0)}).or(plugins["eval-telemetry"].capture).parse(req.body);
       until=Date.now()+seconds*1000; return ok({remaining_s:remaining()});
