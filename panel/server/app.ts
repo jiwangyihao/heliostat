@@ -13,6 +13,7 @@ import { join } from "node:path";
 import { z } from "zod";
 import type { Store } from "./store.js";
 import {originState,type OriginConfig} from "./public-origin.js";
+import {telemetryIngest,type TelemetryIngest} from "./telemetry-ingest.js";
 import {registerChat} from "./chat.js";
 
 import {discoverEngines,type Engine} from "./engines.js";
@@ -23,7 +24,7 @@ import {registerColab} from "./colab-plugin.js";
 import type {createAccounts} from "./accounts.js";
 import {registerOpenAI} from "./openai.js";
 import {registerResponses} from "./responses.js";
-type Options = { publicOrigin?:OriginConfig; engines?:Engine[]; accounts?:ReturnType<typeof createAccounts>; control?:string; artifact?:string; imports?:string; web?:string; pluginsDir?:string; dataDir?:string };
+type Options = { telemetryIngest?:TelemetryIngest; publicOrigin?:OriginConfig; engines?:Engine[]; accounts?:ReturnType<typeof createAccounts>; control?:string; artifact?:string; imports?:string; web?:string; pluginsDir?:string; dataDir?:string };
 
 const ok = (result:unknown) => ({ok:true,result});
 const serialize = (data:unknown) => Buffer.from(JSON.stringify(data));
@@ -53,6 +54,7 @@ async function seed(store:Store, dir:string,names:string[]){
 export async function buildApp(store:Store, opts:Options){
   const app=Fastify({bodyLimit:8*1024**2});
   const origin=await originState(store,opts.publicOrigin??{});
+  const ingest=telemetryIngest(opts);
   const monitor=new Monitor();monitor.install(app);
   let reading:ReturnType<typeof probe>|undefined,expires=0;
   const engines=opts.engines??await discoverEngines();
@@ -101,6 +103,7 @@ export async function buildApp(store:Store, opts:Options){
   await app.register(async api=>{
     api.addHook("onRequest",async(req,reply)=>{
       reply.header("Cache-Control","no-store");
+      if(ingest.permits(req))return;
       const asset=["/api/artifacts/","/api/blobs/"].some(prefix=>req.routeOptions.url?.startsWith(prefix));
       const user=await opts.accounts?.user(req);
       const path=req.routeOptions.url;
@@ -117,6 +120,7 @@ export async function buildApp(store:Store, opts:Options){
       }
       if(!asset)await origin.authenticated(req);
     });
+    ingest.register(api,origin.current);
     api.get("/deployment/origin",async()=>({origin:origin.current()??null}));
     api.get("/status",async()=>({plugins:versions(),samples:[...new Map((await store.recent("runtime",60)).reverse().map(s=>[s.domain,s])).values()],remaining_s:remaining()}));
     if(opts.accounts)registerUsage(api,store,opts.accounts);
@@ -131,6 +135,13 @@ export async function buildApp(store:Store, opts:Options){
       const path=req.routeOptions.url??"";
       for(const e of manifests())if(switches[e.id]===false && e.routes.some(r=>r.endsWith("/")?path.startsWith(r):path===r))
         return reply.code(404).send({error:"Extension disabled"});
+    });
+    // Telemetry-only senders append counters, never replace the control-plane artifact.
+    api.addHook("preHandler",async(req,reply)=>{
+      if(ingest.accepted(req) && req.routeOptions.url==="/api/telemetry/experts"){
+        await store.append("experts",plugins["eval-telemetry"].experts.parse(req.body));
+        return reply.send(ok({accepted:true}));
+      }
     });
     api.get("/engines",async()=>{
       const models=(await modelsApi.list()).map(m=>m.id);
