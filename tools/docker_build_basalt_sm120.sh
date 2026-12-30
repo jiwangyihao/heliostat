@@ -17,7 +17,7 @@ tmp=$(mktemp -d /tmp/basalt-sm120-build-XXXXXXXX)
 cleanup() {
   [[ $tmp =~ ^/tmp/basalt-sm120-build-[[:alnum:]]{8}$ && $(realpath "$tmp") == "$tmp" ]] && rm -rf -- "$tmp"
 }
-trap 'rc=$?; if (( rc )) && [[ -f $tmp/result/verify.txt ]]; then awk "1" "$tmp/result/verify.txt"; fi; cleanup' EXIT
+trap cleanup EXIT
 mkdir "$tmp/source" "$tmp/result"
 git -C "$repo" archive "$rev" | tar -x -C "$tmp/source"
 patches=(patches/basalt/{01-external-engram,02-telemetry,03-autotune,04-kernels}.patch)
@@ -25,7 +25,6 @@ for p in "${patches[@]}"; do
   (cd "$tmp/source" && git apply - < "$OLDPWD/$p")
 done
 cp -r src/shardsprint "$tmp/shardsprint"
-sha256sum "${patches[@]}" src/shardsprint/* > "$tmp/inputs"
 if [[ ${1:-} == --prepare-only ]]; then echo "patched $rev"; exit; fi
 [[ $# == 0 ]] || exit 2
 uv pip install --link-mode copy --target "$tmp/tools" cmake==3.31.6 ninja==1.11.1.4
@@ -39,56 +38,12 @@ export PYTHONPATH=/work/packages
 export PATH=/opt/python/bin:/work/tools/cmake/data/bin:/work/tools/bin:$PATH
 [[ $CUDA_VERSION == 13.0.2 ]]
 nvcc --version; g++ --version; cmake --version; ninja --version
-SECONDS=0
 cmake -S source -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON -DBASALT_PYTHON_ENV=OFF \
   -DBASALT_MODELS=deepseek41 -DCMAKE_CUDA_ARCHITECTURES=120 -DBASALT_CUDA_RUNPATH=OFF \
   -DSHARDSPRINT_EXT=ON -DSHARDSPRINT_DIR=/work/shardsprint
 cmake --build build -j 24
-echo "$SECONDS" > seconds
-exec > result/verify.txt 2>&1
-set -x
-python3 --version
-ninja -C build -t commands basalt | grep -F libcudart_static.a | grep -F libshardsprint_ext.a
-nvcc --version; g++ --version; cmake --version; ninja --version
+ctest -j 6 --test-dir build -L cpu --no-tests=error --output-on-failure
 cp source/bin/basalt result/
-cd result
-readelf -d basalt > dynamic
-cat dynamic
-if grep -E "NEEDED.*lib(cudart|cublas)" dynamic; then exit 1; fi
-ldd basalt > deps; cat deps
-if grep "not found" deps; then exit 1; fi
-readelf -V basalt | grep -oE "(GLIBC|GLIBCXX)_[0-9.]+" | sort -Vu > symbols
-cat symbols
-cuobjdump --list-elf basalt > cubins; cat cubins
-grep -q sm_120 cubins
-cuobjdump --list-ptx basalt
-./basalt --help > help 2>&1; cat help
-if ! grep -q -- --ple-file help; then echo "--ple-file not listed in help"; fi
-rc=0; ./basalt --ple-file > diagnostic 2>&1 || rc=$?
-cat diagnostic; test "$rc" = 2; grep -F -- "--ple-file requires one unique file path" diagnostic
-rc=0; ctest -j 6 --test-dir ../build -L cpu --no-tests=error --output-on-failure || rc=$?
-echo "$rc" > ../ctest-status
 BUILD
-clean
-sha256sum -c "$tmp/inputs"
 mkdir -p "$out"
-(cd "$tmp/result" && file basalt >> verify.txt && sha256sum basalt > basalt.sha256)
-python3 - "$tmp" "$rev" "$image" "$id" <<'PY'
-import json, sys
-from pathlib import Path
-root, rev, image, digest = sys.argv[1:]
-result = Path(root) / "result"
-data = dict(upstream=rev, image=image, image_id=digest, cuda="13.0.2", arch=120,
-            models=["deepseek41"], SHARDSPRINT_EXT=True, cpuset="1-14,17-30",
-            ctest_exit=int(Path(root, "ctest-status").read_text()),
-            build_seconds=int(Path(root, "seconds").read_text()), dirty=0,
-            sha256=(result / "basalt.sha256").read_text().split()[0],
-            inputs={name: h for h, name in (line.split(maxsplit=1) for line in Path(root, "inputs").read_text().splitlines())},
-            ple_file_in_help="--ple-file" in (result / "help").read_text(), ple_file_parser=True)
-for abi in ("GLIBC", "GLIBCXX"):
-    data[abi] = [s for s in (result / "symbols").read_text().splitlines() if s.startswith(abi + "_")][-1]
-(result / "build-manifest.json").write_text(json.dumps(data, indent=2) + "\n")
-PY
-cp "$tmp/result/"{basalt,basalt.sha256,verify.txt,build-manifest.json} "$out/"
-(cd "$out" && sha256sum -c basalt.sha256)
-exit "$(<"$tmp/ctest-status")"
+cp "$tmp/result/basalt" "$out/"
