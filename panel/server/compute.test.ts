@@ -45,12 +45,11 @@ test("compute passes injected command without accepting overrides",async()=>{
   await runtime.stop(auth);
 });
 
-test("live policy rejects retries; ambiguous probe releases without launching", async()=>{
+test("live retry budget accepts two but ambiguous probe never retries", async()=>{
   const {host,events,commands} = fake();
   const runtime = createLaunchRuntime({...host,live:true},cfg);
-  await assert.rejects(runtime.start({confirm:"START_G4",attempts:2},auth),/single_attempt_only/);
-  assert.deepEqual(events,[]);
-  await assert.rejects(runtime.start({confirm:"START_G4"},auth),/probe_failed/);
+  await assert.rejects(runtime.start({confirm:"START_G4",attempts:2},auth),/probe_failed/);
+  assert.equal(events.filter(e=>e===hardware.sku).length,1);
   assert.equal(events.at(-1),"release");
   assert.deepEqual(commands,[]);
 });

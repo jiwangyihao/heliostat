@@ -93,7 +93,6 @@ export function createComputeRuntime(host: ComputeHost | undefined, config: Comp
     authorize(header);
     const {attempts, command} = plugin.parseStart(body);
     if (!Number.isInteger(attempts) || attempts < 1 || attempts > 3) fail(400, "invalid_attempts");
-    if (host!.live && attempts !== 1) fail(400, "single_attempt_only");
     if (starting || session || phase === "stopping") fail(409, "runtime_busy");
     phase = "starting"; cancelled = false; error = null;
     starting = Promise.resolve().then(async()=>{

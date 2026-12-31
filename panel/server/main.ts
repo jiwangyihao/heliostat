@@ -13,9 +13,11 @@ if(env.HELIOSTAT_ALLOCATION_CONFIG){
   const {readFile}=await import("node:fs/promises");
   const cfg=JSON.parse(await readFile(env.HELIOSTAT_ALLOCATION_CONFIG,"utf8"));
   const {createAllocator}=await import(pathToFileURL(resolve(cfg.entry)).href);
-  const app=allocationPanel(createAllocator(cfg.dataDir,cfg.options),env.HELIOSTAT_PANEL_TOKEN);
+  const allocation=createAllocator(cfg.dataDir,cfg.options);
+  const app=allocationPanel(allocation,env.HELIOSTAT_PANEL_TOKEN);
   for(const sig of ["SIGINT","SIGTERM"] as const) process.once(sig,()=>void app.close());
   await app.listen({path:env.HELIOSTAT_CONTROL_SOCKET});
+  await allocation.resume();
 }else{
 const allowedOrigins=env.HELIOSTAT_ALLOWED_ORIGINS?.split(",").map(s=>s.trim());
 const proxyPeers=env.HELIOSTAT_TRUSTED_PROXIES?.split(",").map(s=>s.trim());
