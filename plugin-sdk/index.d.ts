@@ -100,3 +100,19 @@ export interface ColabAuthPlugin {
   create(context: {dataDir: string}): ColabService;
 }
 export function isColabAuthPlugin(value: unknown): value is ColabAuthPlugin;
+/** Immutable handoff. Allocate a new generation and local port for replacement. */
+export type Binding = {instanceId:string; generation:number; remotePort:number; localPort:number; probe:"/health"};
+export interface Executor {
+  run(binding:Binding, operation:"start"|"stop", command?:{argv:string[];env:Record<string,string>}):Promise<void>;
+}
+export interface InferencePlugin {
+  start(t:Binding, executor:Executor):Promise<void>;
+  stop(t:Binding, executor:Executor):Promise<void>;
+  healthy(t:Binding, request:typeof fetch):Promise<boolean>;
+}
+export interface ComputePluginV2 extends Executor {
+  initial?:Binding;
+  accepts(t:Binding):boolean;
+  reconcile(t:Binding, probe:InferencePlugin["healthy"]):Promise<boolean>;
+  disconnect(t:Binding):Promise<void>;
+}

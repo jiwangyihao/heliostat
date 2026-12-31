@@ -4,24 +4,18 @@ import type {Store} from "./store.js";
 import type {FastifyInstance} from "fastify";
 
 const label=z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,95}$/);
-export const target=z.strictObject({node:label,session:label,port:z.number().int().min(1024).max(65535),
-  fingerprint:z.string().regex(/^SHA256:[A-Za-z0-9+/]{43}$/)});
-export type Target=z.infer<typeof target>;
-export interface Supervisor {
-  initial?:Target;
-  verify(t:Target):boolean;
-  running(t:Target):Promise<boolean>;
-  start(t:Target):Promise<void>;
-  stop(t:Target):Promise<void>;
-  healthy(t:Target):Promise<boolean>;
-}
-const state=z.object({desired:target.nullable(),active:target.nullable(),retiring:z.array(target)});
-const same=(a:Target|null,b:Target|null)=>a?.port===b?.port && a?.node===b?.node && a?.session===b?.session && a?.fingerprint===b?.fingerprint;
+import type {Binding,ComputePluginV2,InferencePlugin} from "@heliostat/plugin-sdk";
+export const target=z.strictObject({instanceId:label,generation:z.number().int().positive(),
+  localPort:z.number().int().min(1024).max(65535),remotePort:z.number().int().positive().max(65535),probe:z.literal("/health")});
+type Target=Binding;
+export type Supervisor={compute:ComputePluginV2;model:InferencePlugin};
+const state=z.object({desired:target.nullable(),active:target.nullable(),paused:z.boolean().default(false),retiring:z.array(target),owned:z.array(target).default([])});
+const same=(a:Target|null,b:Target|null)=>a?.localPort===b?.localPort && a?.instanceId===b?.instanceId && a?.generation===b?.generation && a?.remotePort===b?.remotePort;
 const key="inference-tunnel";
 export const local=(port:number)=>`http://127.0.0.1:${port}`;
 export const legacy=local(Number(process.env.HELIOSTAT_INFERENCE_PORT||18080));
 
-export async function tunnels(store:Pick<Store,"getState"|"setState">,host:Supervisor,send:typeof fetch=fetch){
+export async function tunnels(store:Pick<Store,"getState"|"setState">,{compute:host,model}:Supervisor,send:typeof fetch=fetch){
   const saved=await store.getState(key);
   let s=state.parse(saved??{desired:host.initial??null,active:null,retiring:[]});
   if(!saved&&host.initial)await store.setState(key,s);
@@ -34,19 +28,24 @@ export async function tunnels(store:Pick<Store,"getState"|"setState">,host:Super
   function status(){return {...s,healthy:!!live,fault}}
   async function reap(){
     for(const old of s.retiring){
-      if(leases.get(old.port))continue;
-      await host.stop(old);
-      await save({...s,retiring:s.retiring.filter(t=>!same(t,old))});
+      if(leases.get(old.localPort))continue;
+      await host.disconnect(old);
+      if(s.owned.some(t=>same(t,old)))await model.stop(old,host);
+      await save({...s,owned:s.owned.filter(t=>!same(t,old)),retiring:s.retiring.filter(t=>!same(t,old))});
     }
   }
   async function usable(t:Target){
-    if(!host.verify(t)){fault="fingerprint_mismatch";return false}
-    if(!await host.running(t)){await host.start(t);return false}
-    return host.healthy(t);
+    if(!host.accepts(t)){fault="untrusted_binding";return false}
+    return host.reconcile(t,model.healthy);
   }
   async function reconcile(){
     fault=null;
     try {
+      if(s.paused){
+        live=null;
+        for(const t of [s.active,s.desired])if(t&&!leases.get(t.localPort))await host.disconnect(t);
+        return status();
+      }
       if(s.active){
         try{live=await usable(s.active)?s.active:null}catch{live=null;fault="unavailable"}
       } else live=null;
@@ -60,36 +59,42 @@ export async function tunnels(store:Pick<Store,"getState"|"setState">,host:Super
     return status();
   }
   const refresh=()=>serial(reconcile);
-  function connect(value:unknown){return serial(async()=>{
+  function connect(value:unknown,deploy=false){return serial(async()=>{
     const t=target.parse(value);
-    if(!host.verify(t))throw Object.assign(Error("fingerprint mismatch"),{statusCode:400});
+    if(!host.accepts(t))throw Object.assign(Error("untrusted binding"),{statusCode:400});
     const all=[s.active,s.desired,...s.retiring];
-    if(all.some(x=>x?.port===t.port&&!same(x,t))||s.retiring.some(x=>same(x,t)))
+    if(all.some(x=>x?.localPort===t.localPort&&!same(x,t))||s.retiring.some(x=>same(x,t)))
       throw Object.assign(Error("port conflict"),{statusCode:409});
+    if(deploy&&!s.owned.some(o=>same(t,o))){
+      if(same(t,s.active)||same(t,s.desired))throw Object.assign(Error("already adopted"),{statusCode:409});
+      await model.start(t,host);
+    }
+    const owned=deploy&&!s.owned.some(o=>same(t,o))?[...s.owned,t]:s.owned;
     const old=s.desired;
-    await save({...s,desired:t,retiring:old&&!same(old,t)&&!same(old,s.active)?[...s.retiring,old]:s.retiring});
+    await save({...s,paused:false,owned,desired:t,retiring:old&&!same(old,t)&&!same(old,s.active)?[...s.retiring,old]:s.retiring});
     return reconcile();
   })}
   function stop(){return serial(async()=>{
     const old=[...s.retiring];
     for(const t of [s.active,s.desired])if(t&&!old.some(o=>same(o,t)))old.push(t);
-    await save({desired:null,active:null,retiring:old});live=null;return reconcile();
+    await save({...s,paused:false,desired:null,active:null,retiring:old});live=null;return reconcile();
   })}
   function reconnect(){return serial(async()=>{
     const t=s.desired;if(!t)return status();
-    if(!host.verify(t))return reconcile();
-    if(leases.get(t.port))throw Object.assign(Error("in use"),{statusCode:409});
+    if(!host.accepts(t))return reconcile();
+    if(leases.get(t.localPort))throw Object.assign(Error("in use"),{statusCode:409});
+    if(s.paused)await save({...s,paused:false});
     if(same(t,live))live=null;
-    await host.stop(t);return reconcile();
+    await host.disconnect(t);return reconcile();
   })}
   const transport:typeof fetch=async(input,init)=>{
     const t=live;if(!t)return Response.json({error:"No healthy inference tunnel"},{status:503});
     const url=new URL(input instanceof Request?input.url:String(input));
-    const port=t.port;leases.set(port,(leases.get(port)??0)+1);
+    const port=t.localPort;leases.set(port,(leases.get(port)??0)+1);
     let done=false;
     function release(){
       if(done)return;done=true;leases.set(port,leases.get(port)!-1);
-      if(s.retiring.some(o=>o.port===port))void serial(reap).catch(()=>{fault="cleanup_pending"});
+      if(s.retiring.some(o=>o.localPort===port))void serial(reap).catch(()=>{fault="cleanup_pending"});
     }
     try{
       const res=await send(local(port)+url.pathname+url.search,{...init,redirect:"error"});
@@ -103,11 +108,14 @@ export async function tunnels(store:Pick<Store,"getState"|"setState">,host:Super
     }catch(e){release();throw e}
   };
   await refresh();
-  return {refresh,connect,stop,reconnect,status,transport,origin:()=>live?local(live.port):null};
+  const pause=()=>serial(async()=>{await save({...s,paused:true});return reconcile()});
+  return {refresh,connect,pause,stop,reconnect,status,transport,origin:()=>live?local(live.localPort):null};
 }
 export function registerTunnels(api:FastifyInstance,t:Awaited<ReturnType<typeof tunnels>>){
   api.get("/deployment/tunnel",async()=>t.status());
+  api.post("/deployment/start",req=>t.connect(req.body,true));
+  api.post("/deployment/stop",()=>t.stop());
   api.post("/deployment/tunnel/connect",req=>t.connect(req.body));
   api.post("/deployment/tunnel/reconnect",()=>t.reconnect());
-  api.post("/deployment/tunnel/stop",()=>t.stop());
+  api.post("/deployment/tunnel/stop",()=>t.pause());
 }

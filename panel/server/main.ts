@@ -1,4 +1,4 @@
-import {userUnits} from "./user-units.js";
+import {pathToFileURL} from "node:url";
 // SPDX-License-Identifier: MPL-2.0
 import { resolve } from "node:path";
 import { buildApp } from "./app.js";
@@ -16,7 +16,15 @@ const origin=validateOrigin(env.HELIOSTAT_PUBLIC_ORIGIN ?? publicOrigin(env.HELI
 const store=await openStore({databaseUrl:env.HELIOSTAT_DATABASE_URL,casDir:resolve(env.HELIOSTAT_DATA_DIR??"data","blobs/sha256")});
 try {
   const accounts=createAccounts(store,env.HELIOSTAT_BOOTSTRAP??"",origin);
-  const supervisor=env.HELIOSTAT_TUNNEL_NODES ? userUnits(JSON.parse(env.HELIOSTAT_TUNNEL_NODES),resolve(env.HELIOSTAT_DATA_DIR??"data","tunnels")) : undefined;
+  let supervisor;
+  if(env.HELIOSTAT_DEPLOYMENT){
+    // Module paths and provider options are trusted operator settings, never request fields.
+    const {compute,model}=JSON.parse(env.HELIOSTAT_DEPLOYMENT);
+    const load=(entry:string)=>import(pathToFileURL(resolve(entry)).href);
+    const [provider,inference]=await Promise.all([load(compute.entry),load(model.entry)]);
+    supervisor={compute:await provider.createProvider(compute.options,resolve(env.HELIOSTAT_DATA_DIR??"data","providers")),
+      model:await inference.createInference(model.options)};
+  }
   const app=await buildApp(store,{supervisor,accounts,pluginsDir:env.HELIOSTAT_PLUGINS_DIR,dataDir:resolve(env.HELIOSTAT_DATA_DIR??"data"),control:env.HELIOSTAT_PANEL_TOKEN,artifact:env.HELIOSTAT_ARTIFACT_TOKEN,
     publicOrigin:{override:env.HELIOSTAT_PUBLIC_URL, configured:origin, proxyPeers,allowedOrigins,
       publish(value){env.BASALT_TELEMETRY_ORIGIN=value ?? "";}},
