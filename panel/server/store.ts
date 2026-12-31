@@ -10,6 +10,7 @@ import { core, monthlyPartition } from "./migrations/001-core.js";
 import { accounts } from "./migrations/002-accounts.js";
 import { usage } from "./migrations/003-usage.js";
 import { cooccurrence } from "./migrations/004-cooccurrence.js";
+import { dailyReorder } from "./migrations/005-daily-reorder.js";
 
 type Data = Record<string, unknown>;
 type Kind = "runtime" | "experts";
@@ -106,7 +107,7 @@ export async function openStore(options: Options) {
       await tx.execute(lock);
       await tx.execute(sql`CREATE TABLE IF NOT EXISTS panel_migrations (version integer PRIMARY KEY)`);
       const applied = await tx.execute(sql`SELECT version FROM panel_migrations`);
-      for (const [version, migration] of [[1, core], [2, accounts], [3, usage], [4, cooccurrence]] as const) {
+      for (const [version, migration] of [[1, core], [2, accounts], [3, usage], [4, cooccurrence], [5, dailyReorder]] as const) {
         if (applied.rows.some(row => row.version === version)) continue;
         for (const statement of migration) await tx.execute(statement);
         await tx.execute(sql`INSERT INTO panel_migrations VALUES (${version})`);

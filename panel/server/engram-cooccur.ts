@@ -4,7 +4,8 @@ import { sql } from "drizzle-orm";
 import type { Store } from "./store.js";
 
 // CR11: seven little-endian u32s, then cold row IDs with bit 31 marking group starts.
-function scan(data: Buffer) {
+export function scan(data: Buffer) {
+  if (data.length > 1024 * 1024) return 413;
   let frames = 0, positions = 0, coldRows = 0;
   for (let off = 0; off < data.length;) {
     if (++frames > 1024) return 413;
@@ -63,7 +64,10 @@ export function registerCooccurrence(api: FastifyInstance, store: Store) {
         if (duplicate) {
           const same = await store.db.execute(sql`SELECT 1 FROM engram_cooccur_batches
             WHERE stream_id=${stream} AND batch_seq=${seq} AND payload=${body}`);
-          if (!same.rows.length) return reply.code(409).send({ ok: false });
+          if (!same.rows.length) {
+            await store.db.execute(sql`INSERT INTO reorder_conflicts VALUES (${stream},${seq}) ON CONFLICT DO NOTHING`);
+            return reply.code(409).send({ ok: false });
+          }
         }
         return { ok: true, result: { ...stats, duplicate } };
       } catch {
