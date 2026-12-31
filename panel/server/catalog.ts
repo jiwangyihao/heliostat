@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 import {activeModels,reasoningFor,publicModel} from "./models.js";
 export type AliasRule={name?:string;description?:string;parameters?:string[];id:string;aliases:string[];matches:(name:string)=>boolean};
-export function catalog(rule:()=>AliasRule|undefined=()=>undefined,source=activeModels){
+export function catalog(rule:()=>AliasRule|undefined=()=>undefined,source=activeModels,transport:typeof fetch=(...args)=>fetch(...args)){
  async function list(){
   const config=rule(),ids=await source();
   const first=config&&ids.find(config.matches);
@@ -14,14 +14,14 @@ export function catalog(rule:()=>AliasRule|undefined=()=>undefined,source=active
   const items=await list();return items.find(i=>i.raw===name||i.id===name||i.aliases.includes(name));
  }
  async function route(input:Parameters<typeof fetch>[0],init?:RequestInit){
-  if(typeof init?.body!=="string")return fetch(input,init);
+  if(typeof init?.body!=="string")return transport(input,init);
   const body=JSON.parse(init.body);
-  if(typeof body.model!=="string")return fetch(input,init);
+  if(typeof body.model!=="string")return transport(input,init);
   const target=await resolve(body.model);
   if(!target)return Response.json({error:{message:"Invalid model"}},{status:400});
   if((body.max_output_tokens??body.max_tokens??0)>target.public.max_output_tokens)return Response.json({error:{message:"Invalid output limit"}},{status:400});
-  if(target.raw===body.model)return fetch(input,init);
-  const r=await fetch(input,{...init,body:JSON.stringify({...body,model:target.raw})});
+  if(target.raw===body.model)return transport(input,init);
+  const r=await transport(input,{...init,body:JSON.stringify({...body,model:target.raw})});
   if(!r.ok||!r.body)return r;
   const restore=(obj:any)=>{for(const item of [obj,obj?.response])if(typeof item?.model==="string")item.model=body.model;return obj};
   const type=r.headers.get("content-type")??"";

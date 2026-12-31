@@ -1,3 +1,4 @@
+import {legacy} from "./tunnel.js";
 // SPDX-License-Identifier: MPL-2.0
 import {catalog} from "./catalog.js";
 import type {FastifyInstance,FastifyRequest,FastifyReply} from "fastify";
@@ -5,7 +6,7 @@ import {Readable} from "node:stream";
 import {z} from "zod";
 
 import {reasoningFor,activeModels} from "./models.js";
-const endpoint="http://127.0.0.1:18080/v1/chat/completions";
+const endpoint=legacy+"/v1/chat/completions";
 import {generationTimeout,bodyLimit,outputLimit,Slots} from "./gateway-limits.js";
 const limit=z.int().min(1).max(outputLimit);
 const name=z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);

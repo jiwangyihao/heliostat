@@ -1,3 +1,4 @@
+import {legacy} from "./tunnel.js";
 // SPDX-License-Identifier: MPL-2.0
 import test, { type TestContext } from "node:test";
 import assert from "node:assert/strict";
@@ -18,7 +19,7 @@ function fixture(t: TestContext, mock?: (signal: AbortSignal) => Response | Prom
   const fetch = globalThis.fetch;
   t.after(async () => { globalThis.fetch = fetch; await app.close(); });
   globalThis.fetch = async (endpoint, init) => {
-    assert.equal(endpoint, "http://127.0.0.1:18080/v1/responses");
+    assert.equal(endpoint, legacy+"/v1/responses");
     assert.equal(init?.method, "POST");
     assert.equal(init?.redirect, "error");
     assert.deepEqual([...new Headers(init?.headers).keys()], ["accept", "content-type"]);

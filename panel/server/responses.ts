@@ -1,3 +1,4 @@
+import {legacy} from "./tunnel.js";
 // SPDX-License-Identifier: MPL-2.0
 import type {Monitor} from "./monitor.js";
 import type { FastifyInstance, FastifyRequest } from "fastify";
@@ -6,7 +7,7 @@ import { Readable } from "node:stream";
 import { WebSocket, WebSocketServer } from "ws";
 
 const path = "/v1/responses";
-const endpoint = "http://127.0.0.1:18080/v1/responses";
+const endpoint = legacy+"/v1/responses";
 import {generationTimeout,bodyLimit as limit,outputLimit,Slots} from "./gateway-limits.js";
 const validOutput=(v:unknown)=>v===undefined||(typeof v==="number"&&Number.isSafeInteger(v)&&v>0&&v<=outputLimit);
 interface Accounts {

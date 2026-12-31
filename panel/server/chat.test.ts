@@ -1,3 +1,4 @@
+import {legacy} from "./tunnel.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import Fastify from "fastify";
@@ -12,7 +13,7 @@ test("first SSE arrives before EOF, fixed upstream, no forwarded credentials",as
  const app=Fastify(); t.after(()=>app.close());
  let finish!:()=>void; const encoder=new TextEncoder();
  registerChat(app,async (url,init)=>{
-  assert.equal(url,"http://127.0.0.1:18080/v1/chat/completions");
+  assert.equal(url,legacy+"/v1/chat/completions");
   assert.equal(JSON.parse(String(init?.body)).model,"test-model");
   assert.equal(JSON.parse(String(init?.body)).max_tokens,undefined);
   assert.equal(new Headers(init?.headers).has("authorization"),false);
@@ -31,7 +32,7 @@ test("first SSE arrives before EOF, fixed upstream, no forwarded credentials",as
 test("status tracks discovery and rejects stale models before forwarding",async t=>{
  const app=Fastify(); t.after(()=>app.close());
  let available=["one","two"],calls=0;
- registerChat(app,async url=>{calls++;assert.equal(url,"http://127.0.0.1:18080/health");return new Response()},async()=>available);
+ registerChat(app,async url=>{calls++;assert.equal(url,legacy+"/health");return new Response()},async()=>available);
  assert.deepEqual((await app.inject("/chat/status")).json(),{ready:true,models:available});
  const post=()=>app.inject({method:"POST",url:"/chat",payload:{model:"two",messages:[{role:"user",content:"hi"}]}});
  available=["one"];assert.equal((await post()).statusCode,400);

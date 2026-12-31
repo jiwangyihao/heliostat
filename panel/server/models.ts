@@ -1,5 +1,6 @@
+import {legacy} from "./tunnel.js";
 // SPDX-License-Identifier: MPL-2.0
-const endpoint="http://127.0.0.1:18080/v1/models";
+const endpoint=legacy+"/v1/models";
 const valid=(id:unknown):id is string=>typeof id==="string" && id.length>0 && id.length<=256 && !/[\x00-\x1f\x7f]/.test(id);
 
 export type Efforts={supported_efforts:string[];default_effort:string|null};
@@ -29,9 +30,9 @@ export function publicModel(id:string,raw:string,plugin?:{name?:string;descripti
    streaming:parameters.has("stream")?true:undefined,responses:plugin?.parameters?true:undefined,websocket:plugin?.parameters?true:undefined,vision:input?.includes("image")},
   metadata:{upstream:raw,slots}};
 }
-async function discover():Promise<string[]>{
+async function discover(transport:typeof fetch):Promise<string[]>{
   try{
-    const r=await fetch(endpoint,{headers:{Accept:"application/json"},redirect:"error",signal:AbortSignal.timeout(3000)});
+    const r=await transport(endpoint,{headers:{Accept:"application/json"},redirect:"error",signal:AbortSignal.timeout(3000)});
     if(!r.ok){await r.body?.cancel();return []}
     const result=await r.json();
     if(!Array.isArray(result?.data))return [];
@@ -48,22 +49,29 @@ async function discover():Promise<string[]>{
   }catch{return []}
 }
 
+export function modelSource(transport:typeof fetch, origin:()=>string|null){
+let previous:string|null=null;
 let cache:{expires:number,models:Promise<string[]>}|undefined;
-export async function activeModels():Promise<string[]>{
+return async function activeModels():Promise<string[]>{
+  const current=origin();
+  if(previous!==current){cache=undefined;previous=current;capabilities.clear();info.clear()}
+  if(!current)return [];
   const configured=process.env.HELIOSTAT_COLAB_MODELS?.trim();
   if(configured)return [...new Set(configured.split(",").map(id=>id.trim()).filter(valid))];
   // Share concurrent discovery, but retry an offline tunnel quickly.
   if(!cache || Date.now()>=cache.expires){
-    const entry={expires:Infinity,models:discover()};
+    const entry={expires:Infinity,models:discover(transport)};
     cache=entry;
     entry.models.then(ids=>{entry.expires=Date.now()+(ids.length?15000:2000)});
   }
   return [...await cache.models];
 }
 
+}
+export const activeModels=modelSource((...args)=>fetch(...args),()=>legacy);
 export async function modelReady(transport:typeof fetch=fetch){
   try {
-    const r=await transport("http://127.0.0.1:18080/health",{redirect:"error",signal:AbortSignal.timeout(3000)});
+    const r=await transport(legacy+"/health",{redirect:"error",signal:AbortSignal.timeout(3000)});
     if(!r.ok){await r.body?.cancel();return false}
     if(!r.headers.get("content-type")?.includes("json")){await r.body?.cancel();return true}
     const state=await r.json();

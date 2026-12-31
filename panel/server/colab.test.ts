@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import {createColabHost} from "./colab.js";
 import {createLaunchRuntime, plan, runtime} from "./plugins/launch.js";
 
-const cfg = {enabled:true, platform:"linux", home:"/mock/home", files:{binary:"/mock/bin",model:"/mock/test.basalt",ple:"/mock/ple",projEdit:"/mock/test.npz"}, token:"mock", control:"panel", artifact:"artifact"};
+const cfg = {enabled:true, platform:"linux", home:"/mock/home", files:{expertProfile:"/mock/profile",deploymentRoot:"/mock",binary:"/mock/bin",model:"/mock/test.basalt",ple:"/mock/ple",projEdit:"/mock/test.npz"}, token:"mock", control:"panel", artifact:"artifact"};
 const auth = "Bearer mock", body = {confirm:"START_G4", attempts:3};
 const empty = "[colab] No active sessions found on server.";
 function setup(reply: (cmd:string) => string | Promise<string>) {
@@ -13,7 +13,7 @@ function setup(reply: (cmd:string) => string | Promise<string>) {
     assert.equal(home,cfg.home); assert.deepEqual(argv.slice(0,2),["--auth","adc"]);
     calls.push(argv.slice(2));
     if (stdin?.includes("Popen")) {
-      assert.ok(stdin.includes(JSON.stringify(JSON.stringify({argv:plan({},cfg.files).preview_args,env:plan({}).env}))));
+      assert.ok(stdin.includes(JSON.stringify(JSON.stringify({argv:plan({},cfg.files).preview_args,env:plan({},cfg.files).env}))));
       return "";
     }
     if (stdin) assert.match(stdin,/RTX PRO 6000 BLACKWELL/);

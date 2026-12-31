@@ -1,3 +1,4 @@
+import {tunnels,registerTunnels,type Supervisor} from "./tunnel.js";
 // SPDX-License-Identifier: MPL-2.0
 import {catalog} from "./catalog.js";
 import {recordUsage,registerUsage} from "./usage.js";
@@ -17,14 +18,14 @@ import {telemetryIngest,type TelemetryIngest} from "./telemetry-ingest.js";
 import {registerChat} from "./chat.js";
 
 import {discoverEngines,type Engine} from "./engines.js";
-import {activeModels,modelReady} from "./models.js";
+import {activeModels,modelReady,modelSource} from "./models.js";
 import {registerGoogle} from "./google.js";
 import {registerColab} from "./colab-plugin.js";
 
 import type {createAccounts} from "./accounts.js";
 import {registerOpenAI} from "./openai.js";
 import {registerResponses} from "./responses.js";
-type Options = { telemetryIngest?:TelemetryIngest; publicOrigin?:OriginConfig; engines?:Engine[]; accounts?:ReturnType<typeof createAccounts>; control?:string; artifact?:string; imports?:string; web?:string; pluginsDir?:string; dataDir?:string };
+type Options = { supervisor?:Supervisor; telemetryIngest?:TelemetryIngest; publicOrigin?:OriginConfig; engines?:Engine[]; accounts?:ReturnType<typeof createAccounts>; control?:string; artifact?:string; imports?:string; web?:string; pluginsDir?:string; dataDir?:string };
 
 const ok = (result:unknown) => ({ok:true,result});
 const serialize = (data:unknown) => Buffer.from(JSON.stringify(data));
@@ -76,7 +77,18 @@ export async function buildApp(store:Store, opts:Options){
     await store.migratePlugin(plugin.id,plugin.version,s=>s);
     await store.setPlugin(plugin.id,true);
   }
-  const modelsApi=catalog(()=>selected()?.alias);
+  const managed=opts.supervisor?await tunnels(store,opts.supervisor):null;
+  const transport:typeof fetch=managed?.transport??((...args)=>fetch(...args));
+  const source=managed?modelSource(transport,managed.origin):activeModels;
+  const modelsApi=catalog(()=>selected()?.alias,source,transport);
+  if(managed){
+    let pending=false;
+    const timer=setInterval(async()=>{
+      if(pending)return;pending=true;
+      try{await managed.refresh();reading=undefined}finally{pending=false}
+    },5000);
+    timer.unref();app.addHook("onClose",async()=>{clearInterval(timer)});
+  }
   let until=0;
   const remaining=()=>Math.max(0,(until-Date.now())/1000);
   const versions=()=>Object.values(plugins).map(({id,version})=>({id,version:String(version)}));
@@ -121,14 +133,15 @@ export async function buildApp(store:Store, opts:Options){
       if(!asset)await origin.authenticated(req);
     });
     ingest.register(api,origin.current);
+    if(managed)registerTunnels(api,managed);
     api.get("/deployment/origin",async()=>({origin:origin.current()??null}));
     api.get("/status",async()=>({plugins:versions(),samples:[...new Map((await store.recent("runtime",60)).reverse().map(s=>[s.domain,s])).values()],remaining_s:remaining()}));
     if(opts.accounts)registerUsage(api,store,opts.accounts);
     if(opts.accounts)registerGoogle(app,api);
     if(opts.accounts&&opts.dataDir)colabUserRoutes=await registerColab(api,opts.accounts,opts.dataDir,opts.pluginsDir);
-    registerChat(api,modelsApi.route,activeModels,modelsApi);
+    registerChat(api,modelsApi.route,source,modelsApi);
     api.get("/monitor",async()=>{
-      if(!reading||Date.now()>=expires){reading=probe();expires=Date.now()+5000}
+      if(!reading||Date.now()>=expires){reading=probe(transport);expires=Date.now()+5000}
       return {engine:await reading,proxy:monitor.snapshot()};
     });
     api.addHook("preHandler",async(req,reply)=>{
@@ -145,7 +158,7 @@ export async function buildApp(store:Store, opts:Options){
     });
     api.get("/engines",async()=>{
       const models=(await modelsApi.list()).map(m=>m.id);
-      const ready=models.length>0 && await modelReady();
+      const ready=models.length>0 && await modelReady(transport);
       const engines=manifests().map(({id,label,extensions})=>{
         const enabled=switches[id]!==false;
         return {id,label,enabled,extensions:enabled?extensions:[],models:enabled&&selected()?.engine.id===id?models:[],ready:enabled&&selected()?.engine.id===id&&ready};

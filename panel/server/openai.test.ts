@@ -1,3 +1,4 @@
+import {legacy} from "./tunnel.js";
 // SPDX-License-Identifier: MPL-2.0
 import {test,type TestContext} from "node:test";
 import assert from "node:assert/strict";
@@ -39,7 +40,7 @@ test("fixed upstream without credentials; non-streaming usage",async t=>{
   const {post,records,mock}=setup(t,async()=>Response.json(result));
   assert.deepEqual((await post({max_completion_tokens:64})).json(),result);
   const [target,init]=mock.mock.calls[0].arguments;
-  assert.equal(target,"http://127.0.0.1:18080/v1/chat/completions");
+  assert.equal(target,legacy+"/v1/chat/completions");
   assert.equal(init?.redirect,"error");
   assert.deepEqual(init?.headers,{"Content-Type":"application/json",Accept:"application/json"});
   assert.deepEqual(JSON.parse(String(init?.body)),{...payload,max_tokens:64,stream:false});
@@ -117,7 +118,7 @@ test("model discovery is shared, bounded and never falls back to a fake model",a
   assert.deepEqual((await list()).json().data[0].reasoning,{supported_efforts:["low","high"],default_effort:"high"});
   assert.equal(mock.mock.callCount(),1);
   const [target,init]=mock.mock.calls[0].arguments;
-  assert.equal(target,"http://127.0.0.1:18080/v1/models");
+  assert.equal(target,legacy+"/v1/models");
   assert.equal(init?.redirect,"error");
   assert.deepEqual(init?.headers,{Accept:"application/json"});
   online=false;now+=16000;

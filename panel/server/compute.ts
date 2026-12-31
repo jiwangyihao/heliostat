@@ -13,6 +13,7 @@ export interface ComputeHost {
   release(session: string): Promise<void>; // resolves only after confirmed teardown
 }
 export interface ComputeConfig {
+  tunnel?: {attach(session:string):Promise<void>;detach(session:string):Promise<void>};
   enabled: boolean; token: string; control: string; artifact?: string;
   acquire?: () => Promise<() => Promise<void>>;
 }
@@ -44,6 +45,7 @@ export function createComputeRuntime(host: ComputeHost | undefined, config: Comp
   async function release() {
     if (!session) return;
     try {
+      await cfg?.tunnel?.detach(session);
       await host!.release(session);
       session = null;
     } catch {
@@ -71,7 +73,11 @@ export function createComputeRuntime(host: ComputeHost | undefined, config: Comp
             reason = "script_failed";
             try { await host!.launch(session, command); }
             catch { phase="failed"; error=reason; return; } // retain confirmed session for repair
-            if (!cancelled) { phase = "running"; return; }
+            if (!cancelled) {
+              try { await cfg?.tunnel?.attach(session); }
+              catch { phase="failed"; error="tunnel_failed"; return; }
+              if(!cancelled){phase="running";return;}
+            }
           } else if (result === hardware.mismatch) reason = "wrong_gpu";
         }
       } catch { /* Never expose raw CLI diagnostics. */ }

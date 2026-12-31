@@ -1,3 +1,4 @@
+import {legacy} from "./tunnel.js";
 // SPDX-License-Identifier: MPL-2.0
 import {catalog} from "./catalog.js";
 import type {FastifyInstance} from "fastify";
@@ -12,7 +13,7 @@ const chat=z.strictObject({reasoning_effort:z.string().max(32).optional(),model:
 
 export function registerChat(api:FastifyInstance, transport:typeof fetch=fetch,
   getModels:()=>Promise<string[]> = activeModels,registry=catalog(undefined,getModels)){
-  const base="http://127.0.0.1:18080";
+  const base=legacy;
   let inFlight=0;
   api.get("/chat/status",async()=>{
     try{

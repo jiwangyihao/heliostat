@@ -1,3 +1,4 @@
+import {legacy} from "./tunnel.js";
 // SPDX-License-Identifier: MPL-2.0
 import type {FastifyInstance} from "fastify";
 import {Transform,Readable} from "node:stream";
@@ -78,7 +79,7 @@ export class Monitor {
 }
 const num=(x:unknown)=>typeof x==="number"&&Number.isFinite(x)?x:null;
 export async function probe(transport:typeof fetch=fetch){
- async function get(path:string){try{const res=await transport("http://127.0.0.1:18080/"+path,{redirect:"error",signal:AbortSignal.timeout(2800)});if(!res.ok){await res.body?.cancel();return null}return await res.json()}catch{return null}}
+ async function get(path:string){try{const res=await transport(legacy+"/"+path,{redirect:"error",signal:AbortSignal.timeout(2800)});if(!res.ok){await res.body?.cancel();return null}return await res.json()}catch{return null}}
  const [h,m,models]=await Promise.all([get("health"),get("metrics"),get("v1/models")]);
  const l=m?.live,g=m?.hardware?.gpus?.[0],hw=m?.hardware;
  const ids=Array.isArray(models?.data)?models.data.map((i:any)=>i?.id).filter((x:unknown)=>typeof x==="string"):[];
