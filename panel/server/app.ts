@@ -52,6 +52,24 @@ async function seed(store:Store, dir:string,names:string[]){
   }
 }
 
+interface Allocation {start():Promise<unknown>;stop():Promise<unknown>;status():unknown}
+// Local control-plane deployment: no gateway, database, inference provider or public listener.
+export function allocationPanel(service:Allocation,token:string){
+  const app=Fastify({bodyLimit:1024});
+  app.addHook("onRequest",async(req,reply)=>{
+    reply.header("Cache-Control","no-store");
+    if(req.url.startsWith("/v1/"))return reply.code(503).send({error:"Inference isolated"});
+    if(!authorized(token,req.headers.authorization))return reply.code(401).send({error:"Unauthorized"});
+  });
+  app.get("/api/colab/allocation",async()=>service.status());
+  app.post("/api/colab/allocation/start",async(_,reply)=>{
+    try{return await service.start()}catch{return reply.code(409).send({error:"Account unavailable or busy"})}
+  });
+  app.post("/api/colab/allocation/stop",async()=>service.stop());
+  app.addHook("onClose",async()=>{await service.stop()});
+  return app;
+}
+
 export async function buildApp(store:Store, opts:Options){
   const app=Fastify({bodyLimit:8*1024**2});
   const origin=await originState(store,opts.publicOrigin??{});

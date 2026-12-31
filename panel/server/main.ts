@@ -1,13 +1,22 @@
 import {pathToFileURL} from "node:url";
 // SPDX-License-Identifier: MPL-2.0
 import { resolve } from "node:path";
-import { buildApp } from "./app.js";
+import { buildApp,allocationPanel } from "./app.js";
 import { openStore } from "./store.js";
 import {createAccounts,validateOrigin} from "./accounts.js";
 import {publicOrigin} from "./public-origin.js";
 
 const env=process.env;
 if(!env.HELIOSTAT_PANEL_TOKEN || env.HELIOSTAT_PANEL_TOKEN===env.HELIOSTAT_ARTIFACT_TOKEN) throw Error("Configure independent panel and artifact tokens");
+if(env.HELIOSTAT_ALLOCATION_CONFIG){
+  if(env.HELIOSTAT_DEPLOYMENT || !env.HELIOSTAT_CONTROL_SOCKET)throw Error("Allocation requires isolated control socket");
+  const {readFile}=await import("node:fs/promises");
+  const cfg=JSON.parse(await readFile(env.HELIOSTAT_ALLOCATION_CONFIG,"utf8"));
+  const {createAllocator}=await import(pathToFileURL(resolve(cfg.entry)).href);
+  const app=allocationPanel(createAllocator(cfg.dataDir,cfg.options),env.HELIOSTAT_PANEL_TOKEN);
+  for(const sig of ["SIGINT","SIGTERM"] as const) process.once(sig,()=>void app.close());
+  await app.listen({path:env.HELIOSTAT_CONTROL_SOCKET});
+}else{
 const allowedOrigins=env.HELIOSTAT_ALLOWED_ORIGINS?.split(",").map(s=>s.trim());
 const proxyPeers=env.HELIOSTAT_TRUSTED_PROXIES?.split(",").map(s=>s.trim());
 // Account CSRF policy never derives from an incoming Host or the telemetry cache.
@@ -33,3 +42,4 @@ try {
   for(const sig of ["SIGINT","SIGTERM"] as const) process.once(sig,()=>void app.close());
   await app.listen({host:env.HELIOSTAT_HOST??"127.0.0.1",port:Number(env.HELIOSTAT_PORT??8787)});
 } catch(e){await store.close(); throw e}
+}
