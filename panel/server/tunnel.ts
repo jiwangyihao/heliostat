@@ -113,7 +113,6 @@ export async function tunnels(store:Pick<Store,"getState"|"setState">,{compute:h
 }
 export function registerTunnels(api:FastifyInstance,t:Awaited<ReturnType<typeof tunnels>>){
   api.get("/deployment/tunnel",async()=>t.status());
-  api.post("/deployment/start",req=>t.connect(req.body,true));
   api.post("/deployment/stop",()=>t.stop());
   api.post("/deployment/tunnel/connect",req=>t.connect(req.body));
   api.post("/deployment/tunnel/reconnect",()=>t.reconnect());

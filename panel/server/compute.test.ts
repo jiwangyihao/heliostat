@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {createComputeRuntime, type ComputeHost, type Launch} from "./compute.js";
-import {createLaunchRuntime, plan, hardware} from "./plugins/launch.js";
+import {createLaunchRuntime, command, hardware} from "./compute-fixture.js";
 
 const cfg = {enabled:true, token:"fake", control:"control",
   files:{expertProfile:"/mock/profile",deploymentRoot:"/mock",binary:"/fake/bin", model:"/fake/model.basalt", ple:"/fake/ple", projEdit:"/fake/edit.safetensors"}};
@@ -33,25 +33,15 @@ test("a second plugin supplies its own SKU, probe, verdicts and command", async(
   assert.deepEqual(commands,[command]);
 });
 
-test("three-tier preview and fake execution share exact arguments and environment",async()=>{
+test("compute passes injected command without accepting overrides",async()=>{
   const {host,events,commands} = fake();
   host.probe = async(_, code)=>{events.push(code); return hardware.match};
-  const preview = plan({},cfg.files);
-  assert.deepEqual(preview.tiers_bpw,[3.25,2.75]);
-  assert.deepEqual(preview.preview_args,[cfg.files.binary,"serve",cfg.files.model,"--max-running","16",
-    "--max-context","1048576","--kv-pool","4194304","--vram-reserve-mib","1792","--vision","dynamic","--ple-io","direct","--ple-row-cache","1048576","--pool-workers","24","--spec","8","--draft-experts","32","--ple-file",cfg.files.ple,"--proj-edit",cfg.files.projEdit,"--expert-profile",cfg.files.expertProfile]);
-  const fallback = plan({max_context:65536});
-  assert.equal(fallback.max_context,65536);
-  assert.ok(!fallback.preview_args.includes("--kv-pool"));
-  assert.throws(()=>plan({max_context:123}));
-  assert.deepEqual(plan({}).unresolved,["binary","model","ple","projEdit","expertProfile","deploymentRoot"]);
-  assert.throws(()=>createLaunchRuntime(host,{...cfg,files:{...cfg.files,projEdit:"relative.npz"}}));
   const runtime = createLaunchRuntime(host,cfg);
   await assert.rejects(runtime.start({confirm:"START_G4",argv:["unsafe"]},auth));
   assert.deepEqual(events,[]);
   await runtime.start({confirm:"START_G4"},auth);
   assert.deepEqual(events,["idle",hardware.sku,hardware.probe]);
-  assert.deepEqual(commands,[{argv:preview.preview_args,env:preview.env}]);
+  assert.deepEqual(commands,[command]);
   await runtime.stop(auth);
 });
 

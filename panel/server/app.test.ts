@@ -25,9 +25,9 @@ test("Fastify + PGlite: isolated controls, hot reload, telemetry, approvals and 
   for(const name of ["artifacts/secret.json","artifacts/..%2Fsecret","blobs/invalid"]) await call(name,undefined,artifact,404);
   for(const p of (await call("status")).json().plugins) await call(`plugins/${p.id}/reload`,{});
   await call("plugins/constructor/reload",{},control,404);
-  const d=(await call("deploy",{})).json().result;
-  assert.equal(d.env.HF_HUB_ENABLE_HF_TRANSFER,"0"); assert.equal(d.max_running,16);
-  await call("deploy",{source:"other"},control,400);
+  const missing=await call("deploy",{},control,503);
+  assert.match(missing.json().error,/No inference plugin/);
+  await call("deployment/start",{},control,503);
   await call("telemetry/deep_capture",{seconds:30});
   const sample=(await call("telemetry/runtime",{domain:"code",scheduler:{total_tps:42},timeline:[[1,2,3]]})).json().result;
   assert.ok(sample.remaining_s>0);

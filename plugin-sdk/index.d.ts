@@ -106,6 +106,8 @@ export interface Executor {
   run(binding:Binding, operation:"start"|"stop", command?:{argv:string[];env:Record<string,string>}):Promise<void>;
 }
 export interface InferencePlugin {
+  readonly engineId:string;
+  preview(body:unknown,t?:Binding):unknown;
   start(t:Binding, executor:Executor):Promise<void>;
   stop(t:Binding, executor:Executor):Promise<void>;
   healthy(t:Binding, request:typeof fetch):Promise<boolean>;

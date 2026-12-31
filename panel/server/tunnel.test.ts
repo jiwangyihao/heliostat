@@ -13,7 +13,7 @@ function fixture(){
  const host:Supervisor={compute:{accepts:t=>t.generation>0,async run(){},
  async reconcile(t){if(!up.has(t.localPort)){events.push("start "+t.instanceId);up.add(t.localPort);return false}return !bad.has(t.localPort)},
  async disconnect(t){if(!up.has(t.localPort))return;events.push("stop "+t.instanceId);up.delete(t.localPort)}},
- model:{async start(t){events.push("load "+t.generation)},async stop(t){events.push("unload "+t.generation)},async healthy(){return true}}};
+ model:{engineId:"fixture",preview:()=>({}),async start(t){events.push("load "+t.generation)},async stop(t){events.push("unload "+t.generation)},async healthy(){return true}}};
  return {store,host,events,up,bad};
 }
 test("first start and adoption after panel restart",async()=>{

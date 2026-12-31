@@ -2,7 +2,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {createColabHost} from "./colab.js";
-import {createLaunchRuntime, plan, runtime} from "./plugins/launch.js";
+import {createLaunchRuntime, command} from "./compute-fixture.js";
+const runtime=createLaunchRuntime();
 
 const cfg = {enabled:true, platform:"linux", home:"/mock/home", files:{expertProfile:"/mock/profile",deploymentRoot:"/mock",binary:"/mock/bin",model:"/mock/test.basalt",ple:"/mock/ple",projEdit:"/mock/test.npz"}, token:"mock", control:"panel", artifact:"artifact"};
 const auth = "Bearer mock", body = {confirm:"START_G4", attempts:3};
@@ -13,17 +14,15 @@ function setup(reply: (cmd:string) => string | Promise<string>) {
     assert.equal(home,cfg.home); assert.deepEqual(argv.slice(0,2),["--auth","adc"]);
     calls.push(argv.slice(2));
     if (stdin?.includes("Popen")) {
-      assert.ok(stdin.includes(JSON.stringify(JSON.stringify({argv:plan({},cfg.files).preview_args,env:plan({},cfg.files).env}))));
+      assert.ok(stdin.includes(JSON.stringify(JSON.stringify(command))));
       return "";
     }
-    if (stdin) assert.match(stdin,/RTX PRO 6000 BLACKWELL/);
+    if (stdin) assert.match(stdin,/inspect/);
     return reply(stdin ? "probe" : argv[2]);
   }),cfg);
   return {client,calls};
 }
-test("plan remains dry and default controller has no execution path",async()=>{
-  assert.equal(plan({}).paid_actions_executed,false);
-  assert.throws(()=>plan({dry_run:false}));
+test("default controller has no execution path",async()=>{
   assert.equal(runtime.status().enabled,false);
   await assert.rejects(runtime.start(body,auth),{statusCode:503});
   for (const patch of [{platform:"other"},{home:"relative"},{token:"panel"},{token:"artifact"},{enabled:false}])

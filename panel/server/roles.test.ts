@@ -36,7 +36,7 @@ test("public role boundaries and personal key lifecycle",async t=>{
  assert.equal((await call("/api/status",admin)).statusCode,200);
  assert.equal((await call("/auth/me",user)).statusCode,200);
  assert.equal((await call(toggle,admin,{enabled:true})).statusCode,200);
- assert.equal((await call("/api/deploy",admin,{})).statusCode,200);
+ assert.equal((await call("/api/deploy",admin,{})).statusCode,503);
  assert.equal((await call("/api/colab/start",admin,{})).statusCode,403);
  assert.equal((await call("/api/colab/oauth/status")).statusCode,401);
  assert.equal((await call("/api/colab/oauth/begin",user,{})).statusCode,403);

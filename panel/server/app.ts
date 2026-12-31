@@ -1,4 +1,4 @@
-import {tunnels,registerTunnels,type Supervisor} from "./tunnel.js";
+import {tunnels,registerTunnels,target as binding,type Supervisor} from "./tunnel.js";
 // SPDX-License-Identifier: MPL-2.0
 import {catalog} from "./catalog.js";
 import {recordUsage,registerUsage} from "./usage.js";
@@ -134,6 +134,15 @@ export async function buildApp(store:Store, opts:Options){
     });
     ingest.register(api,origin.current);
     if(managed)registerTunnels(api,managed);
+    const inference=()=>{
+      const model=opts.supervisor?.model;
+      return model && model.engineId===selected()?.engine.id ? model : undefined;
+    };
+    const unavailable={error:"No inference plugin registered for the selected engine"};
+    api.post("/deployment/start",async(req,reply)=>serial(async()=>{
+      if(!managed||!inference())return reply.code(503).send(unavailable);
+      return managed.connect(req.body,true);
+    }));
     api.get("/deployment/origin",async()=>({origin:origin.current()??null}));
     api.get("/status",async()=>({plugins:versions(),samples:[...new Map((await store.recent("runtime",60)).reverse().map(s=>[s.domain,s])).values()],remaining_s:remaining()}));
     if(opts.accounts)registerUsage(api,store,opts.accounts);
@@ -200,8 +209,13 @@ export async function buildApp(store:Store, opts:Options){
     for(const action of ["start","stop"])api.post("/colab/"+action,async(_,reply)=>reply.code(403).send({error:"未获实例移交授权"}));
     for(const plugin of engines)plugin.mount?.(api,store,serial);
     api.post("/deploy",async(req,reply)=>{
-      const target=selected();
-      return target?ok(target.plan(req.body)):reply.code(404).send({error:"No active engine"});
+      if(!selected())return reply.code(404).send({error:"No active engine"});
+      const model=inference();
+      if(!model||!managed)return reply.code(503).send(unavailable);
+      const {binding:raw,...options}=z.record(z.string(),z.unknown()).parse(req.body);
+      const t=raw===undefined?managed.status().desired??undefined:binding.parse(raw);
+      if(t&&!opts.supervisor!.compute.accepts(t))return reply.code(400).send({error:"Invalid binding"});
+      return ok(await model.preview(options,t));
     });
     registerCooccurrence(api,store);
     api.post("/telemetry/deep_capture",async req=>{
