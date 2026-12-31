@@ -1,4 +1,3 @@
-import {legacy} from "./tunnel.js";
 // SPDX-License-Identifier: MPL-2.0
 import test, { type TestContext } from "node:test";
 import assert from "node:assert/strict";
@@ -16,10 +15,9 @@ const sse = [delta, completed].map(e => `event: ${e.type}\r\ndata: ${JSON.string
 
 function fixture(t: TestContext, mock?: (signal: AbortSignal) => Response | Promise<Response>) {
   const app = Fastify(), calls: Record<string, unknown>[] = [], records: number[][] = [];
-  const fetch = globalThis.fetch;
-  t.after(async () => { globalThis.fetch = fetch; await app.close(); });
-  globalThis.fetch = async (endpoint, init) => {
-    assert.equal(endpoint, legacy+"/v1/responses");
+  t.after(async () => { await app.close(); });
+  const transport:typeof fetch = async (endpoint, init) => {
+    assert.equal(endpoint, "/v1/responses");
     assert.equal(init?.method, "POST");
     assert.equal(init?.redirect, "error");
     assert.deepEqual([...new Headers(init?.headers).keys()], ["accept", "content-type"]);
@@ -40,7 +38,7 @@ function fixture(t: TestContext, mock?: (signal: AbortSignal) => Response | Prom
       return !revoked && req.headers.authorization === headers.authorization ? { id: 7 } : null;
     },
     async record(id, tokens) { records.push([id, tokens]); }
-  });
+  },undefined,transport);
   const listen = async () => (await app.listen({ host: "127.0.0.1", port: 0 })).replace("http:", "ws:") + url;
   return { app, calls, records, listen, revoke: () => { revoked = true; } };
 }

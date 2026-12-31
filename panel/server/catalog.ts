@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MPL-2.0
-import {activeModels,reasoningFor,publicModel} from "./models.js";
+import {reasoningFor,publicModel} from "./models.js";
 export type AliasRule={name?:string;description?:string;parameters?:string[];id:string;aliases:string[];matches:(name:string)=>boolean};
-export function catalog(rule:()=>AliasRule|undefined=()=>undefined,source=activeModels,transport:typeof fetch=(...args)=>fetch(...args)){
+export function catalog(rule:(()=>AliasRule|undefined)|undefined,source:()=>Promise<string[]>,transport:typeof fetch){
  async function list(){
-  const config=rule(),ids=await source();
+  const config=rule?.(),ids=await source();
   const first=config&&ids.find(config.matches);
   return ids.map(raw=>{
    const matched=config&&first===raw;

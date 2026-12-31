@@ -1,6 +1,5 @@
-import {legacy} from "./tunnel.js";
 // SPDX-License-Identifier: MPL-2.0
-const endpoint=legacy+"/v1/models";
+const endpoint="/v1/models";
 const valid=(id:unknown):id is string=>typeof id==="string" && id.length>0 && id.length<=256 && !/[\x00-\x1f\x7f]/.test(id);
 
 export type Efforts={supported_efforts:string[];default_effort:string|null};
@@ -68,10 +67,9 @@ return async function activeModels():Promise<string[]>{
 }
 
 }
-export const activeModels=modelSource((...args)=>fetch(...args),()=>legacy);
-export async function modelReady(transport:typeof fetch=fetch){
+export async function modelReady(transport:typeof fetch){
   try {
-    const r=await transport(legacy+"/health",{redirect:"error",signal:AbortSignal.timeout(3000)});
+    const r=await transport("/health",{redirect:"error",signal:AbortSignal.timeout(3000)});
     if(!r.ok){await r.body?.cancel();return false}
     if(!r.headers.get("content-type")?.includes("json")){await r.body?.cancel();return true}
     const state=await r.json();

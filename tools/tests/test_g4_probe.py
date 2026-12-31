@@ -23,7 +23,7 @@ class G4Tests(unittest.TestCase):
                 g4.probe, "field", return_value="MemTotal: 8 kB"), patch.object(
                 g4.subprocess, "check_output", side_effect=["CUDA Version: 13.0 |", "release 12.8, V12"]):
             result = g4.inventory()
-        base.assert_called_once_with(test_mount=False)
+        base.assert_called_once_with()
         self.assertEqual(result["cuda"], {"driver_max": "13.0", "nvcc_release": "12.8"})
         self.assertEqual(result["ram"], dict(total_bytes=8192, available_bytes=4096, memory_limit_bytes=6000))
         self.assertEqual(result["storage"]["free_bytes"], 12)
@@ -35,10 +35,8 @@ class G4Tests(unittest.TestCase):
     def test_missing_tools(self):
         with patch.object(g4.probe, "field", return_value=None), patch.object(
                 g4.probe, "query_gpu", return_value=None), patch.object(
-                g4.subprocess, "check_output", side_effect=FileNotFoundError), patch.object(
-                g4.probe, "mount_test") as trial:
+                g4.subprocess, "check_output", side_effect=FileNotFoundError):
             result = g4.inventory()
-        trial.assert_not_called()
         self.assertIsNone(result["ram"]["total_bytes"])
         self.assertIsNone(result["gpus"])
         self.assertEqual(result["cuda"], dict(driver_max=None, nvcc_release=None))
@@ -49,25 +47,20 @@ class G4Tests(unittest.TestCase):
         with patch.object(Path, "resolve", side_effect=OSError):
             self.assertIsNone(g4.storage()["nvme_verified"])
 
-    def test_explicit_trial_and_t3(self):
+    def test_source_speed_t3(self):
         speed = sample()
         with patch.object(Path, "read_text", return_value=json.dumps(speed)), patch.object(
                 g4.probe, "field", return_value=None), patch.object(g4.probe, "query_gpu", return_value=None), patch.object(
-                g4, "version", return_value=None), patch.object(g4.probe, "mount_test",
-                return_value="private_mount_failed") as trial, redirect_stdout(io.StringIO()) as out:
-            g4.main(["--test-mount-108g", "--source-speed-json", "sample.json"])
-        trial.assert_called_once_with("108G")
+                g4, "version", return_value=None), redirect_stdout(io.StringIO()) as out:
+            g4.main(["--source-speed-json", "sample.json"])
         result = json.loads(out.getvalue())
         self.assertEqual(result["T3"]["source_speed"], speed)
-        self.assertEqual(result["tmpfs"]["trial_limit_bytes"], 108 << 30)
-        self.assertEqual(result["tmpfs"]["mount_probe"], "private_mount_failed")
-        self.assertFalse(result["tmpfs"]["auto_enable"])
 
-    def test_bad_input_before_trial(self):
+    def test_bad_input_before_probe(self):
         for payload in ("broken", "[]", "{}", '{"speed": NaN}'):
             with patch.object(Path, "read_text", return_value=payload), patch.object(
                     g4.probe, "inventory") as collect, redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
-                g4.main(["--test-mount-108g", "--source-speed-json", "bad"])
+                g4.main(["--source-speed-json", "bad"])
             collect.assert_not_called()
 
     def test_only_fresh_verified_xet(self):

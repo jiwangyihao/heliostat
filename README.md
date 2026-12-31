@@ -31,7 +31,6 @@
 
 ## Highlights
 
-- **Single-GPU Extreme Precision (`STQ-3Tier-ZeroSpill`)** — Packs all `15,360` MoE experts across three precision tiers (`768` hottest @ `2.75-bit`, `8,274` warm @ `2.25-bit`, `6,318` cold @ `1.75-bit`) plus `103 GiB` tmpfs `IQ4_NL` Engram into a single 96 GB GPU + Host DRAM with **`0 / 15,360` SSD spill** and zero preemptions.
 - **Verified Full 1M Context (`1,048,576` tokens)** — End-to-end start/middle/end needle retrieval passes `3/3` at `201K`, `403K`, `805K`, and **`957K`** tokens (`122.30 tok/s` decode at `957K`), while a **`3 × 250K` (`750K` live KV)** two-turn workload retains **`99.98%`** KV prefix cache and answers all three streams in **`1.077s`** total wall time.
 - **Extreme Throughput on Blackwell (`sm_120`)** — Powered by our [`basalt`](https://github.com/jiwangyihao/basalt) fork: up to **`425.23 tok/s`** aggregate at `C=16` (`STQ-1.75`), **`142–184 tok/s`** single-stream decode on the 1M 3-tier build, and `3.43×` TTFT speedup via live expert profiling and kernel tuning.
 - **Fully Managed Console & OpenAI Gateway** — Built-in TypeScript Web Console with Chat (adjustable thinking effort `max / high / low / none`), API key issuance, multi-member invites & token accounting, live slot/TTFT/TPS telemetry, and `Chat Completions` + `Responses (HTTP / SSE / WebSocket)` endpoints supporting up to `256K` output limits.
@@ -58,7 +57,6 @@
 
 | Configuration | Benchmark / Workload | Measured Result |
 |---|---|---|
-| `STQ-1.75` + `103 GiB` Engram (`64K`) | `C=16` concurrent burst (`c16-p750`) | **`425.23 tok/s`** wall aggregate (`P95 ITL 70.8 ms`, `99.5%` VRAM hit) |
 | `STQ-3Tier-ZeroSpill` (`64K` / `1M` Mooncake) | `C=16 × 10` real trace (`q_share` / `preemptions=0`) | `52.59 tok/s` (`64K`) · `46.20 tok/s` (`1M`, `94.41%` VRAM hit) |
 | `STQ-3Tier-ZeroSpill` (`--proj-edit ON`) | `tau2-bench 2.0` Airline (50 tasks) | **`88.0%`** Pass^1 (`44/50`), **`90.0%`** DB Match (`45/50`) |
 | `STQ-3Tier-ZeroSpill` (`--proj-edit ON`) | `CTI-Bench` (260 tasks) | `RCM 81.0%` · `MCQ 79.0%` · `ATE Micro-F1 74.22%` |
@@ -115,8 +113,8 @@ flowchart LR
   Clients["Clients · IDE · Agents<br/>OpenAI Chat / Responses / WS"] --> Gateway["Heliostat Console & Gateway<br/>panel/server + panel/web"]
   Gateway --> Slot["Plugin slots"]
   Slot -->|Override| Provider["Provider implementation"]
-  Gateway --> Deploy["Engine & Telemetry Plugins<br/>deploy_basalt · autotune · eval"]
-  Provider --> GPU["Single Colab GPU (G4 96 GB)<br/>+ Host DRAM + tmpfs Engram"]
+  Gateway --> Deploy["Engine & Telemetry Plugins<br/>model plugin · autotune · eval"]
+  Provider --> GPU["Single Colab GPU (G4 96 GB)<br/>+ Host DRAM + native Hot50"]
   Deploy --> Basalt["Basalt Fork (sm_120)<br/>3-Tier STQ · 1M Context · 4M KV"]
   Basalt --> GPU
 ```
@@ -184,7 +182,6 @@ Agent skill specification lives at [`skill/SKILL.md`](skill/SKILL.md), sharing t
 
 ## Live Progress & Roadmap
 
-- [x] `STQ-3Tier-ZeroSpill` (`768×2.75 + 8,274×2.25 + 6,318×1.75` + `103 GiB` tmpfs Engram, `0` SSD spill)
 - [x] Full `1,048,576` (1M) context + `4M` KV pool (`957K 3/3` needle, `3×250K` `99.98%` KV retention in `1.077s`)
 - [x] Full-stack Console, OpenAI/Responses/WS Gateway (`256K` output limit, 4-tier reasoning effort), real-time observability & member analytics
 - [x] Plugin SDK, external slot loading and override tests

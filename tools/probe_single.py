@@ -118,28 +118,6 @@ def numa_nodes():
     return result or None
 
 
-GIB = 1 << 30
-
-
-TRIAL_LIMITS = {"1M": 1 << 20, "108G": 108 * GIB, "115G": 115 * GIB}
-
-
-def mount_test(size="1M"):
-    """Private child mount only. Failure can also mean unshare is restricted."""
-    if size not in TRIAL_LIMITS:
-        raise ValueError("unsupported trial size")
-    if not all(shutil.which(x) for x in ("unshare", "mount")):
-        return "tools_unavailable"
-    try:
-        result = subprocess.run(["unshare", "--mount", "--propagation", "private",
-                                 "mount", "-n", "-t", "tmpfs", "-o",
-                                 f"size={size},nodev,nosuid,noexec", "tmpfs", "/dev/shm"],
-                                timeout=5, capture_output=True)
-        return "private_mount_ok" if result.returncode == 0 else "private_mount_failed"
-    except (OSError, subprocess.SubprocessError):
-        return "unknown"
-
-
 def mapping_stats(pid):
     """Read only memory accounting, never output paths or process contents."""
     if not pid or pid < 1:
@@ -160,38 +138,9 @@ def mapping_stats(pid):
     return totals
 
 
-def tmpfs_report(host_available, limits, test=False, pid=None):
-    mounts = (field("/proc/self/mountinfo") or "").splitlines()
-    fs = None
-    for row in mounts:
-        left, _, right = row.partition(" - ")
-        if left.split()[4:5] == ["/dev/shm"] and right.split():
-            fs = right.split()[0]
-    try:
-        usage = shutil.disk_usage("/dev/shm")
-    except OSError:
-        usage = None
-    budget = None
-    cap = limits.get("memory_headroom_bytes")
-    if fs == "tmpfs" and usage and host_available is not None and (
-            cap is not None or limits.get("memory_limit_bytes") is None):
-        available = min(host_available, cap) if cap is not None else host_available
-        budget = min(usage.free, max(0, available - 24 * GIB))
-    return {"filesystem": fs, "total_bytes": usage.total if usage else None,
-            "free_bytes": usage.free if usage else None, "reserve_bytes": 24 * GIB,
-            "observed_upper_bound_bytes": budget,
-            "mount_probe": mount_test("1M" if test is True else test) if test else "not_run",
-            "trial_limit_bytes": TRIAL_LIMITS.get("1M" if test is True else test),
-            "engine_mapping": mapping_stats(pid), "zero_copy_verified": None,
-            "policy": "disk first; only mmap hot shards after measuring anonymous RAM growth; exclude direct I/O and read-copy paths",
-            "auto_enable": False}
-
-
-def inventory(test_mount=False, engine_pid=None):
+def inventory(engine_pid=None):
     mem = dict(line.split(":", 1) for line in (field("/proc/meminfo") or "").splitlines() if ":" in line)
     limits = cgroup_limits()
-    kb = number((mem.get("MemAvailable") or "unknown").split()[0])
-    shm = tmpfs_report(kb * 1024 if kb is not None else None, limits, test_mount, engine_pid)
     flags = [set(line.split(":", 1)[1].split()) for line in (field("/proc/cpuinfo") or "").splitlines()
              if line.startswith("flags") and ":" in line]
     common = set.intersection(*flags) if flags else set()
@@ -209,8 +158,8 @@ def inventory(test_mount=False, engine_pid=None):
         "cgroup_v2_root": {k: field("/sys/fs/cgroup/" + k) for k in ("memory.max", "memory.current", "cpu.max")},
         "cgroup_effective": limits,
         "disk_free_bytes": free_bytes("."),
-        "shm_free_bytes": shm["free_bytes"],
-        "tmpfs": shm,
+        "shm_free_bytes": free_bytes("/dev/shm"),
+        "engine_mapping": mapping_stats(engine_pid),
         "gpu_pcie": pcie_links(),
         "numa_nodes": numa_nodes(),
     }
@@ -218,12 +167,6 @@ def inventory(test_mount=False, engine_pid=None):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    trial = parser.add_mutually_exclusive_group()
-    trial.add_argument("--test-mount", action="store_const", const="1M", help="Try private 1 MiB tmpfs")
-    trial.add_argument("--test-mount-108g", dest="test_mount", action="store_const", const="108G",
-                       help="Test private 108 GiB limit for IQ4_NL; no allocation or persistent mount")
-    trial.add_argument("--test-mount-115g", dest="test_mount", action="store_const", const="115G",
-                       help="Test a private 115 GiB limit only; does not allocate or resize host shm")
     parser.add_argument("--engine-pid", type=int, help="Compare smaps before/after loading a hot shard")
     args = parser.parse_args()
-    print(json.dumps(inventory(args.test_mount, args.engine_pid), indent=2))
+    print(json.dumps(inventory(args.engine_pid), indent=2))

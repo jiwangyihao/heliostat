@@ -25,7 +25,6 @@ test("opt-in multi-account plugins route authenticated users, forward actor iden
       return {
         async close(){},
         async handle(req){
-          if(req.op==="status"||req.op==="account") return {connected:false,op:req.op};
           return {ok:true,result:{url:"https://accounts.google.com/o/oauth2/auth?state=fixture",req:{
             userId:req.userId,role:req.role,owner:req.owner,op:req.op,code:req.code,accountId:req.accountId,label:req.label,
           }}};
@@ -59,8 +58,6 @@ test("opt-in multi-account plugins route authenticated users, forward actor iden
   const memberId = (await call("/auth/me",member)).json().id;
 
   assert.equal((await app.inject({url:"/api/colab/accounts"})).statusCode,401);
-  assert.equal((await call("/api/colab/oauth/status",member)).statusCode,200);
-  assert.deepEqual((await call("/api/colab/oauth/status",member)).json(),{connected:false,op:"status"});
   const begin = await call("/api/colab/oauth/begin",member,{label:"lab",accountId:"acct-000000000000"});
   assert.equal(begin.statusCode,200);
   const beginReq = begin.json().result.req;

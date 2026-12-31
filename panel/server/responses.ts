@@ -1,4 +1,3 @@
-import {legacy} from "./tunnel.js";
 // SPDX-License-Identifier: MPL-2.0
 import type {Monitor} from "./monitor.js";
 import type { FastifyInstance, FastifyRequest } from "fastify";
@@ -7,7 +6,7 @@ import { Readable } from "node:stream";
 import { WebSocket, WebSocketServer } from "ws";
 
 const path = "/v1/responses";
-const endpoint = legacy+"/v1/responses";
+const endpoint = "/v1/responses";
 import {generationTimeout,bodyLimit as limit,outputLimit,Slots} from "./gateway-limits.js";
 const validOutput=(v:unknown)=>v===undefined||(typeof v==="number"&&Number.isSafeInteger(v)&&v>0&&v<=outputLimit);
 interface Accounts {
@@ -86,7 +85,7 @@ async function* events(response: Response, record: (usage?: unknown) => Promise<
   }
 }
 
-export function registerResponses(app: FastifyInstance, accounts: Accounts, monitor?:Monitor,route:typeof fetch=fetch,slots=new Slots()) {
+export function registerResponses(app: FastifyInstance, accounts: Accounts, monitor:Monitor|undefined,route:typeof fetch,slots=new Slots()) {
   // Shared across transports, but never across server instances. Eviction and
   // restarts fail closed; store only the authenticated key ID, not its token.
   const history=new Map<string,{until:number;bytes:number;items:unknown[]}>();

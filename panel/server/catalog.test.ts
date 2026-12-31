@@ -4,7 +4,7 @@ import {catalog} from "./catalog.js";
 import {alias} from "./plugins/deploy.js";
 test("plugin alias discovery, upstream ID, fragmented JSON and SSE",async t=>{
  const raw="DeepSeek-V4.1-Flash-1214-STQ-3Tier-ZeroSpill";
- const registry=catalog(()=>alias,async()=>[raw]);
+ const registry=catalog(()=>alias,async()=>[raw],(...args)=>fetch(...args));
  assert.deepEqual((await registry.list()).map(m=>m.id),[alias.id]);
  t.mock.method(globalThis,"fetch",async(_url:string,init:RequestInit)=>{
   const body=JSON.parse(String(init.body));assert.equal(body.model,raw);

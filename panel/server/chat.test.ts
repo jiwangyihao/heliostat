@@ -1,4 +1,3 @@
-import {legacy} from "./tunnel.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import Fastify from "fastify";
@@ -13,7 +12,7 @@ test("first SSE arrives before EOF, fixed upstream, no forwarded credentials",as
  const app=Fastify(); t.after(()=>app.close());
  let finish!:()=>void; const encoder=new TextEncoder();
  registerChat(app,async (url,init)=>{
-  assert.equal(url,legacy+"/v1/chat/completions");
+  assert.equal(url,"/v1/chat/completions");
   assert.equal(JSON.parse(String(init?.body)).model,"test-model");
   assert.equal(JSON.parse(String(init?.body)).max_tokens,undefined);
   assert.equal(new Headers(init?.headers).has("authorization"),false);
@@ -32,7 +31,7 @@ test("first SSE arrives before EOF, fixed upstream, no forwarded credentials",as
 test("status tracks discovery and rejects stale models before forwarding",async t=>{
  const app=Fastify(); t.after(()=>app.close());
  let available=["one","two"],calls=0;
- registerChat(app,async url=>{calls++;assert.equal(url,legacy+"/health");return new Response()},async()=>available);
+ registerChat(app,async url=>{calls++;assert.equal(url,"/health");return new Response()},async()=>available);
  assert.deepEqual((await app.inject("/chat/status")).json(),{ready:true,models:available});
  const post=()=>app.inject({method:"POST",url:"/chat",payload:{model:"two",messages:[{role:"user",content:"hi"}]}});
  available=["one"];assert.equal((await post()).statusCode,400);
@@ -85,10 +84,10 @@ test("capacity is held through EOF and released after streaming",{timeout:5000},
 });
 test("chat forwards effort and preserves reasoning deltas",async t=>{
  const app=Fastify();t.after(()=>app.close());
- const {activeModels}=await import("./models.js");
+ const {modelSource}=await import("./models.js");
  const old=process.env.HELIOSTAT_COLAB_MODELS;delete process.env.HELIOSTAT_COLAB_MODELS;t.after(()=>{if(old!==undefined)process.env.HELIOSTAT_COLAB_MODELS=old});
  const reasoning={supported_efforts:["high","none"],default_effort:"high"};
- t.mock.method(globalThis,"fetch",async()=>Response.json({data:[{id:"fixture-effort",reasoning}]}));
+ const activeModels=modelSource(async()=>Response.json({data:[{id:"fixture-effort",reasoning}]}),()=>"fixture");
  const frames=["data: "+JSON.stringify({choices:[{delta:{reasoning_content:"fixture"}}]}),"data: [DONE]", ""].join(String.fromCharCode(10,10));
  registerChat(app,async(url,init)=>{if(String(url).endsWith("/health"))return Response.json({loaded:true});assert.equal(JSON.parse(String(init?.body)).reasoning_effort,"high");return new Response(frames,{headers:{"content-type":"text/event-stream"}})},activeModels);
  assert.deepEqual((await app.inject("/chat/status")).json().reasoning["fixture-effort"],reasoning);

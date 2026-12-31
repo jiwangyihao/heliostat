@@ -18,14 +18,14 @@ import {telemetryIngest,type TelemetryIngest} from "./telemetry-ingest.js";
 import {registerChat} from "./chat.js";
 
 import {discoverEngines,type Engine} from "./engines.js";
-import {activeModels,modelReady,modelSource} from "./models.js";
+import {modelReady,modelSource} from "./models.js";
 import {registerGoogle} from "./google.js";
 import {registerColab} from "./colab-plugin.js";
 
 import type {createAccounts} from "./accounts.js";
 import {registerOpenAI} from "./openai.js";
 import {registerResponses} from "./responses.js";
-type Options = { supervisor?:Supervisor; telemetryIngest?:TelemetryIngest; publicOrigin?:OriginConfig; engines?:Engine[]; accounts?:ReturnType<typeof createAccounts>; control?:string; artifact?:string; imports?:string; web?:string; pluginsDir?:string; dataDir?:string };
+type Options = { transport?:typeof fetch; supervisor?:Supervisor; telemetryIngest?:TelemetryIngest; publicOrigin?:OriginConfig; engines?:Engine[]; accounts?:ReturnType<typeof createAccounts>; control?:string; artifact?:string; imports?:string; web?:string; pluginsDir?:string; dataDir?:string };
 
 const ok = (result:unknown) => ({ok:true,result});
 const serialize = (data:unknown) => Buffer.from(JSON.stringify(data));
@@ -77,9 +77,9 @@ export async function buildApp(store:Store, opts:Options){
     await store.migratePlugin(plugin.id,plugin.version,s=>s);
     await store.setPlugin(plugin.id,true);
   }
-  const managed=opts.supervisor?await tunnels(store,opts.supervisor):null;
-  const transport:typeof fetch=managed?.transport??((...args)=>fetch(...args));
-  const source=managed?modelSource(transport,managed.origin):activeModels;
+  const managed=opts.supervisor?await tunnels(store,opts.supervisor,opts.transport):null;
+  const transport:typeof fetch=managed?.transport??(async()=>Response.json({error:"No inference provider"},{status:503}));
+  const source=modelSource(transport,()=>managed?.origin()??null);
   const modelsApi=catalog(()=>selected()?.alias,source,transport);
   if(managed){
     let pending=false;

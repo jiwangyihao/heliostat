@@ -31,7 +31,6 @@
 
 ## 核心特性
 
-- **单卡极致精度（`STQ-3Tier-ZeroSpill` 三阶零溢盘）** — 将全部 `15,360` 个 MoE 专家按热度精细分层（Top 5% 最热 `768` 专家 `2.75-bit` + 热中段 `8,274` 专家 `2.25-bit` + 冷尾 `6,318` 专家 `1.75-bit`）搭配 `103 GiB` tmpfs `IQ4_NL` Engram，全量装入单张 96 GB 显卡与宿主机内存，**`0 / 15,360` 零 SSD 溢盘**、零抢占。
 - **完整 1M 上下文实机贯通（`1,048,576` tokens）** — 单会话在 `201K`、`403K`、`805K` 与 **`957K`** 真实长度下首/中/尾检索全部 **`3 / 3` 精确命中**（`957K` 解码仍达 **`122.30 tok/s`**）；**`3 路 × 250K`（`750K` 同时在线 KV）** 两轮并发跨轮 KV 留存率 **`99.98%`**，三路并发追问总墙钟仅 **`1.077 秒`**。
 - **Blackwell（`sm_120`）极致推理吞吐** — 配合专属 [`basalt`](https://github.com/jiwangyihao/basalt) 引擎分支：`C=16` 并发聚合高达 **`425.23 tok/s`**（`STQ-1.75`），1M 三阶版单流解码 **`142–184 tok/s`**，首字延迟提速 `3.43×`。
 - **全自动托管控制台与多协议网关** — 内置 TypeScript 全栈控制台，支持对话体验（四档思考强度 `max / high / low / none`）、多成员邀请、独立 API 密钥签发与用量统计、实时槽位/首字/吞吐曲线，原生兼容 `Chat Completions` 与 `Responses (HTTP / SSE / WebSocket)`，单次输出上限 `256K`。
@@ -58,7 +57,6 @@
 
 | 配置档位 | 测试集 / 负载 | 实测结果 |
 |---|---|---|
-| `STQ-1.75` + `103 GiB` Engram（`64K`） | `C=16` 高并发压测（`c16-p750`） | 墙钟聚合 **`425.23 tok/s`**（`P95 ITL 70.8 ms`，显存命中 `99.5%`） |
 | `STQ-3Tier-ZeroSpill`（`64K` / `1M` Mooncake） | `C=16 × 10` 真实轨迹（`preemptions=0`） | `52.59 tok/s`（`64K`） · `46.20 tok/s`（`1M`，显存命中 `94.41%`） |
 | `STQ-3Tier-ZeroSpill`（`--proj-edit ON`） | `tau2-bench 2.0` Airline（全量 50 题） | **`88.0%`** Pass^1（`44/50`），**`90.0%`** DB Match（`45/50`） |
 | `STQ-3Tier-ZeroSpill`（`--proj-edit ON`） | `CTI-Bench`（260 题） | `RCM 81.0%` · `MCQ 79.0%` · `ATE Micro-F1 74.22%` |
@@ -115,8 +113,8 @@ flowchart LR
   Clients["客户端 · IDE · Agent<br/>OpenAI Chat / Responses / WS"] --> Gateway["Heliostat 控制台与网关<br/>panel/server + panel/web"]
   Gateway --> Slot["Plugin slots"]
   Slot -->|Override| Provider["Provider implementation"]
-  Gateway --> Deploy["部署与观测插件<br/>deploy_basalt · autotune · eval"]
-  Provider --> GPU["Colab 单卡（G4 96 GB）<br/>+ Host DRAM + tmpfs Engram"]
+  Gateway --> Deploy["部署与观测插件<br/>model plugin · autotune · eval"]
+  Provider --> GPU["Colab 单卡（G4 96 GB）<br/>+ Host DRAM + native Hot50"]
   Deploy --> Basalt["Basalt 优化分支（sm_120）<br/>三阶 STQ · 1M 上下文 · 4M KV"]
   Basalt --> GPU
 ```
@@ -184,7 +182,6 @@ Agent 技能规范位于 [`skill/SKILL.md`](skill/SKILL.md)，与 CLI 严格复�
 
 ## 实时进度
 
-- [x] `STQ-3Tier-ZeroSpill`（`768×2.75 + 8,274×2.25 + 6,318×1.75` + `103 GiB` tmpfs Engram，零 SSD 溢盘）
 - [x] 完整 `1,048,576`（1M）上下文 + `4M` KV 池（`957K 3/3` 首中尾命中、`3×250K` `99.98%` 跨轮留存 `1.077s`）
 - [x] 全栈控制台、OpenAI/Responses/WS 网关（`256K` 输出上限、四档思考强度）、实时观测与成员用量统计
 - [x] 插件 SDK、外部槽位加载与覆写验证

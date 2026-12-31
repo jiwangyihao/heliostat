@@ -42,11 +42,7 @@
   </style></head><body>
   <header><h1>Heliostat · 单账号控制台</h1><span class="tag">MPL-2.0 · 离线演练 · 0 CU</span></header>
   <main>
-    <section class="card"><h2>Basalt · STQ-Trellis v8 <span class="badge">G4 / sm_120</span></h2>
-      <p>外置 103 GiB IQ4_NL Engram · --ple-file · --max-running 10</p>
-      <p>权重源：公开 Hugging Face · 原生 hf-xet · 匿名下载，个人画像仅保留在本地面板</p>
-      <button class="primary" onclick="run('/api/deploy',{})">一键生成部署计划</button>
-      <span class="tag">仅预览，不启动运行时</span>
+    <section class="card"><h2>插件操作</h2>
       <details id="result"><summary>操作详情</summary><pre id="action-output">等待操作</pre></details>
     </section>
     <section><div class="row"><b>热插拔插件</b><button onclick="refreshAll()">刷新</button>Google 登录仅模拟，官方运行时未授权。CU 来自本地账本。</div>
@@ -115,7 +111,6 @@
       try {
         const data=await request(path,body), p=data.result;
         byId("action-output").textContent=JSON.stringify(data,null,2);
-        byId("result").open=path==="/api/deploy";
         if(path.startsWith("/api/autotune/")){
           byId("plan-summary").textContent=`${path.split("/").pop()} · L${p.level??"—"} · 预热 ${p.warm_ids?.length??0} · 升/降 ${p.promote?.length??0}/${p.demote?.length??0} · 容量变化 ${p.estimated_delta_bytes??"NA"} B`;
           if(path.endsWith("/plan")){

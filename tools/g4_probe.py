@@ -80,10 +80,10 @@ def verified_speed(data):
     return result
 
 
-def inventory(test_mount_108g=False, source_speed=None):
+def inventory(source_speed=None):
     if source_speed is not None:
         source_speed = verified_speed(source_speed)
-    report = probe.inventory(test_mount="108G" if test_mount_108g else False)
+    report = probe.inventory()
     report["storage"] = {**storage(), "free_bytes": report["disk_free_bytes"]}
     report["gpus"] = gpus(report["gpu_csv"])
     report["cuda"] = {
@@ -102,8 +102,6 @@ def inventory(test_mount_108g=False, source_speed=None):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    parser.add_argument("--test-mount-108g", action="store_true",
-                        help="Try a private tmpfs limit only, without allocating 108 GiB")
     parser.add_argument("--source-speed-json", type=Path,
                         help="Local runtime.sources bench JSON (fresh verified public HF Xet shard only)")
     args = parser.parse_args(argv)
@@ -113,11 +111,11 @@ def main(argv=None):
             speed = json.loads(args.source_speed_json.read_text(encoding="utf-8"))
             if speed is None:
                 raise ValueError
-            report = inventory(args.test_mount_108g, speed)
+            report = inventory(speed)
         except (OSError, ValueError, OverflowError, RecursionError):
             parser.error("expected a verified HF Xet single-shard benchmark for --source-speed-json")
     else:
-        report = inventory(args.test_mount_108g)
+        report = inventory()
     print(json.dumps(report, indent=2, allow_nan=False))
 
 

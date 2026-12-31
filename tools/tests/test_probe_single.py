@@ -6,50 +6,10 @@ from tools import probe_single as probe
 
 
 class ProbeTests(unittest.TestCase):
-    def test_tmpfs_budget(self):
-        usage = probe.shutil.disk_usage(".")._replace(total=100*probe.GIB, free=90*probe.GIB)
-        with patch.object(probe, "field", return_value="1 0 0:1 / /dev/shm rw - tmpfs tmpfs rw"), patch.object(
-                probe.shutil, "disk_usage", return_value=usage), patch.object(probe, "mount_test") as test:
-            info = probe.tmpfs_report(150*probe.GIB, {"memory_headroom_bytes": 64*probe.GIB})
-            self.assertEqual(info["observed_upper_bound_bytes"], 40*probe.GIB)
-            self.assertIsNone(info["zero_copy_verified"])
-            self.assertFalse(info["auto_enable"])
-            self.assertEqual(probe.tmpfs_report(12*probe.GIB, {})["observed_upper_bound_bytes"], 0)
-            test.assert_not_called()
-
     def test_mapping_evidence(self):
         data = "1000-2000 r--s 0 00:01 1 /dev/shm/model\nSize: 4 kB\nRss: 4 kB\n2000-3000 rw-p 0 00:00 0\nAnonymous: 4 kB"
         with patch.object(probe, "field", return_value=data):
             self.assertEqual(probe.mapping_stats(123), {"shm_mapped_kib": 4, "shm_rss_kib": 4, "process_anonymous_kib": 4})
-
-    def test_108g_trial_is_not_actual_capacity(self):
-        usage = probe.shutil.disk_usage(".")._replace(total=88*probe.GIB, free=87*probe.GIB)
-        with patch.object(probe, "field", return_value="1 0 0:1 / /dev/shm rw - tmpfs tmpfs rw"), patch.object(
-                probe.shutil, "disk_usage", return_value=usage), patch.object(
-                probe.shutil, "which", return_value="available"), patch.object(probe.subprocess, "run") as run:
-            run.return_value.returncode = 0
-            report = probe.tmpfs_report(176 * probe.GIB, {}, test="108G")
-            self.assertEqual(report["trial_limit_bytes"], 108 * probe.GIB)
-            self.assertIn("size=108G,nodev,nosuid,noexec", run.call_args.args[0])
-            self.assertEqual(report["observed_upper_bound_bytes"], 87 * probe.GIB)
-            self.assertFalse(report["auto_enable"])
-
-    def test_large_private_limit(self):
-        with patch.object(probe.shutil, "which", return_value="available"), patch.object(probe.subprocess, "run") as run:
-            run.return_value.returncode = 0
-            report = probe.tmpfs_report(176 * probe.GIB, {}, test="115G")
-            self.assertEqual(report["trial_limit_bytes"], 115 * probe.GIB)
-            self.assertEqual(report["mount_probe"], "private_mount_ok")
-            args = run.call_args.args[0]
-            self.assertEqual(args[:4], ["unshare", "--mount", "--propagation", "private"])
-            self.assertIn("size=115G,nodev,nosuid,noexec", args)
-            self.assertFalse(report["auto_enable"])
-
-    def test_private_mount_failure(self):
-        with patch.object(probe.shutil, "which", return_value="available"), patch.object(probe.subprocess, "run") as run:
-            run.return_value.returncode = 1
-            self.assertEqual(probe.mount_test(), "private_mount_failed")
-            self.assertIn("private", run.call_args.args[0])
 
     def limits(self, groups, mounts, entries):
         files = {"/proc/self/cgroup": groups, "/proc/self/mountinfo": mounts, **entries}

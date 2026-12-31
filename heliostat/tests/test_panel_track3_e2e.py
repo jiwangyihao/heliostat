@@ -23,7 +23,7 @@ class PanelTests(unittest.TestCase):
     def setUp(self):
         self.host = runpy.run_path(str(SDK / "testing.py"))["create_test_host"]()
         loaded = self.host.load_plugins_from_dir(PLUGINS)
-        self.assertEqual(len(loaded), 6)
+        self.assertEqual(len(loaded), 5)
         self.assertTrue(all(p["status"] == "active" for p in loaded), loaded)
         server = create_server(self.host, port=0)
         self.address = server.server_address
@@ -47,7 +47,7 @@ class PanelTests(unittest.TestCase):
 
     def test_panel_and_reload(self):
         html = self.api("/")
-        self.assertIn("103 GiB IQ4_NL", html)
+        self.assertIn("插件操作", html)
         if shutil.which("node"):
             script = html.split("<script>")[1].split("</script>")[0]
             subprocess.run(["node", "--check"], input=script, text=True, check=True)
@@ -55,27 +55,8 @@ class PanelTests(unittest.TestCase):
             subprocess.run([sys.executable, "-B", str(SDK / "check.py"), str(manifest.parent)],
                            cwd=ROOT, check=True, stdout=subprocess.PIPE)
         self.assertEqual(self.api("/api/status")["plugins"], self.api("/api/plugins")["plugins"])
-        self.assertTrue(self.host.unload_plugin("deploy-basalt"))
-        self.api("/api/deploy", {}, 400)
-        self.host.load_plugin(PLUGINS / "deploy_basalt")
-        self.assertTrue(self.api("/api/plugins/deploy-basalt/reload", {})["ok"])
         views = self.api("/api/views")["views"]
-        self.assertEqual(len({v["plugin_id"] for v in views if v["valid"]}), 6)
-
-    def test_basalt(self):
-        plan = self.api("/api/deploy", {})["result"]
-        self.assertEqual((plan["engine"], plan["format"]), ("basalt", "STQ-Trellis v8"))
-        self.assertFalse(plan["paid_actions_executed"])
-        self.assertEqual(plan["source"], "hf_xet")
-        self.assertFalse(plan["token"])
-        self.assertEqual(plan["env"]["HF_HUB_ENABLE_HF_TRANSFER"], "0")
-        self.api("/api/deploy", {"source": "other"}, 400)
-        args = plan["cold_start_stages"][3]["preview_args"]
-        self.assertEqual(args[args.index("--max-running") + 1], "10")
-        self.assertIn("--ple-file", args)
-        self.assertNotIn("--ple-io", args)
-        for bad in ([], {"ple_io": "ram"}, {"engram_mode": "ram", "ple_file": "/table"}):
-            self.api("/api/deploy", bad, 400)
+        self.assertEqual(len({v["plugin_id"] for v in views if v["valid"]}), 5)
 
     def test_account_and_rollover(self):
         auth = "/api/actions/colab-auth/"

@@ -66,9 +66,7 @@ class Tune(unittest.TestCase):
         def invoke(action, **p):
             return host.invoke_action("autotune-experts", action, p)
         with patch.object(PROFILES, "ema", {"writing":[1]*N}):
-            plan = host.invoke_action("deploy-basalt", "plan_deploy", {})["result"]
-            self.assertEqual(plan["max_running"], 10)
-            self.assertNotIn("--ple-io", plan["cold_start_stages"][3]["preview_args"])
+            self.assertTrue(invoke("plan")["ok"])
             self.assertTrue(invoke("approve")["ok"])
             self.assertFalse(invoke("commit", seconds=59)["ok"])
             self.assertTrue(invoke("commit", seconds=60, healthy=True, defense=True, writing=True)["ok"])

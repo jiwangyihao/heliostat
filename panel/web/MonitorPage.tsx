@@ -17,9 +17,9 @@ function Line({title,values}:{title:string;values:(N|undefined)[]}){
  {data.length?<svg viewBox="0 0 300 60" width="100%" role="img" aria-label={title}><path d="M6 6H294 M6 30H294 M6 54H294" stroke="var(--line)"/><path d={points.map((p,i)=>p?(points[i-1]?"L":"M")+p.join(" "):"").join(" ")} fill="none" stroke="var(--mint)" strokeWidth="2"/>{points.map((p,i)=>p&&<circle key={i} cx={p[0]} cy={p[1]} r="2" fill="var(--mint)"/>)}</svg>:<p className="muted">暂无有效采样</p>}<small>{data.length} 个采样点 · 本次打开以来</small></article>
 }
 export function MonitorPage({api}:{api:ReturnType<typeof connect>}){
- const feed=useFeed(api.monitor,5000,0,180),cu=useFeed(api.binding,60000,0,16),[idx,choose]=useState(0)
+ const feed=useFeed(api.monitor,5000,0,180),cu=useFeed(api.accounts,60000,0,16),[idx,choose]=useState(0)
  if(!feed.last)return <div className="ops"><div role="status">{feed.error||"正在读取实时指标…"}</div><Usage key="usage" view="monitor"/></div>
- const {engine:e,proxy:p}=feed.last,w=p.windows[idx],a=cu.last?.account
+ const {engine:e,proxy:p}=feed.last,w=p.windows[idx],a=cu.last?.accounts
  const row=(title:string,value:string)=><div className="op-row" key={title}><span className="muted">{title}</span><strong>{value}</strong></div>
  return <div className="ops"><div className="op-row"><h1>实时观测</h1><small>北京时间 {time(e.at)} · 5 秒刷新</small></div>
  {feed.error&&<output role="alert">刷新失败，以下为上次采样</output>}
@@ -32,8 +32,8 @@ export function MonitorPage({api}:{api:ReturnType<typeof connect>}){
  <small>最近 / 平均 / P95 · 首字取首个流式文本增量，吞吐按输出 token 与请求总时长计算。{w.count?"":"此窗口暂无已结束请求。"}缺测显示 —。</small></section>
  <Usage key="usage" view="monitor"/>
  <div className="op-pair"><section className="card op-stack"><h2>设备与缓存</h2>{row("GPU 利用率",e.gpu==null?"—":fmt(e.gpu)+"%")}{row("显存 · GiB",`${mem(e.vram)} / ${mem(e.vramTotal)}`)}{row("内存 · GiB",`${mem(e.ram)} / ${mem(e.ramTotal)}`)}{row("KV 已用 token",fmt(e.kv))}{row("累计复用 / 输入 token",`${fmt(e.reused)} / ${fmt(e.prompt)}`)}{row("磁盘读取 · MB",fmt(e.disk))}{row("专家命中率",fmt(e.expert,3))}{row("推测接受率",fmt(e.draft,3))}</section>
- <section className="card op-stack"><h2>Colab 点数</h2>{cu.error?<output>账号刷新失败</output>:a?<>{row("余额",fmt(a.balance,2)+" CU")}{row("费率",fmt(a.rate,2)+" CU/h")}{row("活动分配",fmt(a.assignments))}<small>北京时间 {time(a.at)} · 每分钟核验</small></>:<p>{cu.last?"未连接 Colab 账号":"正在核验账号…"}</p>}</section></div>
- <div className="op-pair"><Line title="显存 · GiB" values={feed.rows.map(r=>r.engine.vram==null?null:r.engine.vram/2**30)}/><Line title="余额 · CU" values={cu.rows.map(r=>r.account?.balance)}/></div>
+ <section className="card op-stack"><h2>Colab 点数</h2>{cu.error?<output>账号刷新失败</output>:a?.length?<>{row("账号数",String(a.length))}{row("合计余额",fmt(a.reduce((n,x)=>n+x.balance,0),2)+" CU")}{row("合计费率",fmt(a.reduce((n,x)=>n+x.rate,0),2)+" CU/h")}{row("活动分配",fmt(a.reduce((n,x)=>n+x.assignments,0)))}</>:<p>{cu.last?"未连接 Colab 账号":"正在核验账号…"}</p>}</section></div>
+ <div className="op-pair"><Line title="显存 · GiB" values={feed.rows.map(r=>r.engine.vram==null?null:r.engine.vram/2**30)}/><Line title="余额 · CU" values={cu.rows.map(r=>r.accounts.reduce((n,x)=>n+x.balance,0))}/></div>
  </div>
 }
 

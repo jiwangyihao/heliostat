@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: MPL-2.0
-export type ColabOperation = "account" | "status" | "begin" | "finish" | "cancel" | "disconnect";
+export type ColabOperation = "begin" | "finish" | "cancel";
 export type ColabRole = "admin" | "user";
 export interface ColabRequest {
-  readonly adminId: number;
-  /** Acting user id. Hosts send this alongside adminId; adminId stays for v1 plugins. */
-  readonly userId?: number;
-  readonly role?: ColabRole;
+  readonly userId: number;
+  readonly role: ColabRole;
   /** Opaque session binding; never the session cookie. */
   readonly owner: string;
   readonly op: ColabOperation;
@@ -18,7 +16,6 @@ export interface ColabAccount {
   instances: {reference: string; hardware?: string | null; shape: string; variant: string}[];
 }
 export type ColabResponse =
-  | {connected: false} | {connected: true; account: ColabAccount}
   | {ok: true; result?: {url: string} | {connected: true; account: ColabAccount}}
   | {error: string};
 export type ColabAccountStatus = "connected" | "leased" | "cooldown" | "disabled";
@@ -95,7 +92,6 @@ export interface ColabAuthPlugin {
   readonly id: "colab-auth";
   readonly capability: "compute.colab";
   readonly apiVersion: 1;
-  /** Opt-in: host routes authenticated non-admin sessions to legacy and multi routes. */
   readonly supportsUsers?: boolean;
   create(context: {dataDir: string}): ColabService;
 }

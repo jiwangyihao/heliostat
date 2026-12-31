@@ -1,9 +1,9 @@
-import {legacy} from "./tunnel.js";
 // SPDX-License-Identifier: MPL-2.0
 import {test,type TestContext} from "node:test";
 import assert from "node:assert/strict";
 import Fastify from "fastify";
-import {activeModels} from "./models.js";
+import {modelSource} from "./models.js";
+import {catalog} from "./catalog.js";
 import {registerOpenAI} from "./openai.js";
 
 const headers={authorization:"Bearer test",cookie:"example=mock"};
@@ -14,11 +14,12 @@ function setup(t:TestContext,transport:typeof fetch=async()=>{throw Error()}){
   process.env.HELIOSTAT_COLAB_MODELS=payload.model;
   t.after(()=>{if(previous===undefined)delete process.env.HELIOSTAT_COLAB_MODELS;else process.env.HELIOSTAT_COLAB_MODELS=previous});
   const app=Fastify(),records:number[][]=[];
-  const mock=t.mock.method(globalThis,"fetch",transport);
+  const mock=t.mock.fn(transport);
+  const activeModels=modelSource(mock,()=>"fixture");
   registerOpenAI(app,{key:async req=>req.headers.authorization===headers.authorization?{id:7}:null,
-    record:async(id,n)=>{await new Promise<void>(resolve=>setImmediate(resolve));records.push([id,n])}});
+    record:async(id,n)=>{await new Promise<void>(resolve=>setImmediate(resolve));records.push([id,n])}},catalog(undefined,activeModels,mock));
   t.after(()=>app.close());
-  return {app,records,mock,post:(extra:object={})=>app.inject({method:"POST",url,headers,payload:{...payload,...extra}})};
+  return {app,records,mock,activeModels,post:(extra:object={})=>app.inject({method:"POST",url,headers,payload:{...payload,...extra}})};
 }
 
 test("authentication, model listing, body and rate limits",async t=>{
@@ -40,7 +41,7 @@ test("fixed upstream without credentials; non-streaming usage",async t=>{
   const {post,records,mock}=setup(t,async()=>Response.json(result));
   assert.deepEqual((await post({max_completion_tokens:64})).json(),result);
   const [target,init]=mock.mock.calls[0].arguments;
-  assert.equal(target,legacy+"/v1/chat/completions");
+  assert.equal(target,"/v1/chat/completions");
   assert.equal(init?.redirect,"error");
   assert.deepEqual(init?.headers,{"Content-Type":"application/json",Accept:"application/json"});
   assert.deepEqual(JSON.parse(String(init?.body)),{...payload,max_tokens:64,stream:false});
@@ -106,7 +107,7 @@ test("configured models override discovery; supported OpenAI fields pass through
 test("model discovery is shared, bounded and never falls back to a fake model",async t=>{
   let now=Date.now(),online=true;
   t.mock.method(Date,"now",()=>now);
-  const {app,mock,post}=setup(t,async()=>{
+  const {app,mock,post,activeModels}=setup(t,async()=>{
     if(!online)throw Error("offline");
     return Response.json({data:[{id:"local",created:1798375873,context_length:mock.mock.callCount()>1?1048576:65536,architecture:{input_modalities:["text"],output_modalities:["text"]},basalt:{slots:16},reasoning:{supported_efforts:["low","high"],default_effort:"high"}},{id:"local"},{id:null},null,{id:""}]});
   });
@@ -118,7 +119,7 @@ test("model discovery is shared, bounded and never falls back to a fake model",a
   assert.deepEqual((await list()).json().data[0].reasoning,{supported_efforts:["low","high"],default_effort:"high"});
   assert.equal(mock.mock.callCount(),1);
   const [target,init]=mock.mock.calls[0].arguments;
-  assert.equal(target,legacy+"/v1/models");
+  assert.equal(target,"/v1/models");
   assert.equal(init?.redirect,"error");
   assert.deepEqual(init?.headers,{Accept:"application/json"});
   online=false;now+=16000;

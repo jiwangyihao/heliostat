@@ -52,7 +52,6 @@ class Reporter(threading.Thread):
             return 0
 
     def flush(self, compact=False):
-        """Worker only. Direct legacy calls drain four diagnostic planes."""
         wire = MATRIX if compact else WIRE
         buf = (ctypes.c_uint32 * (wire.size // 4))()
         drain = self.library.expert_drain_matrix if compact else self.library.expert_drain
@@ -109,22 +108,19 @@ class Profiles:
         self.store = Path(store) if store else None
         if self.store and self.store.exists():
             data = json.loads(self.store.read_text())
-            saved = {}
-            if isinstance(data, dict) and "totals" in data:
-                saved, data = data["ema"], data["totals"]
-                if not isinstance(saved, dict) or set(saved) != set(data) or any(
+            if not isinstance(data, dict) or not isinstance(data.get("totals"), dict):
+                raise ValueError("invalid profile store")
+            saved, data = data.get("ema"), data["totals"]
+            if not isinstance(saved, dict) or set(saved) != set(data) or any(
                         len(row) != N or not all(type(x) in (float, int) and math.isfinite(x) and x >= 0 for x in row)
                         for row in saved.values()):
-                    raise ValueError("invalid stored EMA")
+                raise ValueError("invalid stored EMA")
             if not isinstance(data, dict) or any(
-                    k not in DOMAINS or not isinstance(v, list) or len(v) not in (4*N, 5*N) or
+                    k not in DOMAINS or not isinstance(v, list) or len(v) != 5*N or
                     not all(type(x) is int and x >= 0 for x in v) for k,v in data.items()):
                 raise ValueError("invalid profile store")
             self.totals = data
-            for k, v in data.items():
-                if len(v) == 4*N:  # legacy panel store
-                    v.extend([0]*N)
-                self.ema[k] = saved.get(k) or [v[i]+v[i+N]+v[i+4*N] for i in range(N)]
+            self.ema = saved
 
     def _save(self):
         if self.store is None:

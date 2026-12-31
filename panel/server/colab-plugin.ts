@@ -12,8 +12,7 @@ const disconnected: ColabAuthPlugin = {
   id: "colab-auth", capability: "compute.colab", apiVersion: 1,
   create: () => ({
     async handle({op}) {
-      if (op === "account" || op === "status") return {connected:false};
-      if (op === "disconnect" || op === "cancel") return {ok:true};
+      if (op === "cancel") return {ok:true};
       return {error:"未配置 Colab 授权插件"};
     },
     async close() {},
@@ -74,10 +73,10 @@ export async function registerColab(api: FastifyInstance, accounts: ReturnType<t
       .some(name => typeof (multi as unknown as Record<string, unknown>)[name] !== "function")))
     throw Error("Invalid compute.colab service");
   api.addHook("onClose", async () => service.close());
-  for (const op of ["account","status","begin","finish","cancel","disconnect"] as const) {
+  for (const op of ["begin","finish","cancel"] as const) {
     api.route({
-      method: op === "account" || op === "status" ? "GET" : "POST",
-      url: op === "account" ? "/colab" : "/colab/oauth/" + op,
+      method: "POST",
+      url: "/colab/oauth/" + op,
       bodyLimit: 8192,
       async handler(req, reply) {
         const actor = await accounts.user(req);
@@ -90,7 +89,7 @@ export async function registerColab(api: FastifyInstance, accounts: ReturnType<t
         const code = op === "finish" ? body.code : undefined;
         const accountId = typeof body.accountId === "string" ? body.accountId : undefined;
         const label = typeof body.label === "string" ? body.label : undefined;
-        const result = await service.handle({adminId:actor.id, userId:actor.id, role:actor.role as ColabRole, owner, op, code, accountId, label});
+        const result = await service.handle({userId:actor.id, role:actor.role as ColabRole, owner, op, code, accountId, label});
         return "error" in result ? reply.code(409).send({error:result.error}) : result;
       },
     });
@@ -153,7 +152,7 @@ export async function registerColab(api: FastifyInstance, accounts: ReturnType<t
     });
   }
   return path => supportsUsers && !!path && (
-    path === "/api/colab" || path.startsWith("/api/colab/oauth/") ||
+    path.startsWith("/api/colab/oauth/") ||
     path.startsWith("/api/colab/accounts") || path.startsWith("/api/colab/rotation/")
   );
 }

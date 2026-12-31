@@ -13,7 +13,6 @@ const state=z.object({desired:target.nullable(),active:target.nullable(),paused:
 const same=(a:Target|null,b:Target|null)=>a?.localPort===b?.localPort && a?.instanceId===b?.instanceId && a?.generation===b?.generation && a?.remotePort===b?.remotePort;
 const key="inference-tunnel";
 export const local=(port:number)=>`http://127.0.0.1:${port}`;
-export const legacy=local(Number(process.env.HELIOSTAT_INFERENCE_PORT||18080));
 
 export async function tunnels(store:Pick<Store,"getState"|"setState">,{compute:host,model}:Supervisor,send:typeof fetch=fetch){
   const saved=await store.getState(key);
@@ -89,7 +88,7 @@ export async function tunnels(store:Pick<Store,"getState"|"setState">,{compute:h
   })}
   const transport:typeof fetch=async(input,init)=>{
     const t=live;if(!t)return Response.json({error:"No healthy inference tunnel"},{status:503});
-    const url=new URL(input instanceof Request?input.url:String(input));
+    const url=new URL(String(input),local(t.localPort));
     const port=t.localPort;leases.set(port,(leases.get(port)??0)+1);
     let done=false;
     function release(){

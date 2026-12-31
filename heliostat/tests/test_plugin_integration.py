@@ -35,9 +35,9 @@ def _load_sdk(name: str, filename: str):
 
 
 class TestPluginEndToEndIntegration(unittest.TestCase):
-    def test_sdk_check_cli_passes_all_six_builtin_plugins(self) -> None:
+    def test_sdk_check_cli_passes_all_five_builtin_plugins(self) -> None:
         plugin_dirs = sorted(p for p in PLUGINS_DIR.iterdir() if p.is_dir() and (p / "manifest.json").is_file())
-        self.assertEqual(len(plugin_dirs), 6)
+        self.assertEqual(len(plugin_dirs), 5)
         for pdir in plugin_dirs:
             proc = subprocess.run(
                 [sys.executable, str(SDK_DIR / "check.py"), str(pdir)],
@@ -64,14 +64,14 @@ class TestPluginEndToEndIntegration(unittest.TestCase):
         self.assertEqual(r_chk.returncode, 0, r_chk.stderr + r_chk.stdout)
         chk = json.loads(r_chk.stdout)
         self.assertTrue(chk["all_ok"])
-        self.assertEqual(chk["checked_count"], 6)
+        self.assertEqual(chk["checked_count"], 5)
 
         r_lst = _cli("plugin", "list")
         self.assertEqual(r_lst.returncode, 0, r_lst.stderr)
         lst = json.loads(r_lst.stdout)
-        self.assertEqual(lst["count"], 6)
+        self.assertEqual(lst["count"], 5)
 
-        for name in ("colab_auth", "colab_single_rollover", "deploy_basalt", "deploy_llamacpp", "eval_telemetry", "autotune-experts"):
+        for name in ("colab_auth", "colab_single_rollover", "deploy_llamacpp", "eval_telemetry", "autotune-experts"):
             r_ins = _cli("plugin", "inspect", f"plugins/{name}")
             self.assertEqual(r_ins.returncode, 0, f"{name}: {r_ins.stderr} {r_ins.stdout}")
             ins = json.loads(r_ins.stdout)
@@ -84,7 +84,7 @@ class TestPluginEndToEndIntegration(unittest.TestCase):
 
         host = testing_mod.create_test_host()
         loaded = host.load_plugins_from_dir(PLUGINS_DIR)
-        self.assertEqual(len(loaded), 6)
+        self.assertEqual(len(loaded), 5)
         self.assertTrue(all(p["status"] == "active" for p in loaded))
 
         # Every rendered view must satisfy strict SDK view checks
@@ -119,25 +119,13 @@ class TestPluginEndToEndIntegration(unittest.TestCase):
 
             st, health_raw = _get("/health")
             self.assertEqual(st, 200)
-            self.assertEqual(json.loads(health_raw)["plugins"], 6)
+            self.assertEqual(json.loads(health_raw)["plugins"], 5)
 
             st, auth = _post("/api/actions/colab-auth/begin_oauth", {"account_hint": "owner-ultra-20x"})
             self.assertEqual(st, 200)
             self.assertEqual(auth["result"]["balance_cu_observed"], "NA")
 
-            st, plan = _post("/api/actions/deploy-basalt/plan_deploy", {"sku": "G4", "pack": "stq-1.75bpw"})
-            self.assertEqual(st, 200)
-            self.assertFalse(plan["result"]["paid_actions_executed"])
-
-            st, ready = _post("/api/actions/deploy-basalt/mark_ready", {"sku": "G4"})
-            self.assertEqual(st, 200)
-            self.assertEqual(ready["result"]["status"], "ready")
-
-            st, chat = _post("/v1/chat/completions", {"model": "deepseek-v4.1-flash-1214-uncensored", "messages": []})
-            self.assertEqual(st, 200)
-            self.assertEqual(chat["object"], "chat.completion")
-
-            st, rel = _post("/api/plugins/deploy-basalt/reload", {})
+            st, rel = _post("/api/plugins/deploy-llamacpp/reload", {})
             self.assertEqual(st, 200)
             self.assertTrue(rel["ok"])
             self.assertEqual(rel["plugin"]["status"], "active")

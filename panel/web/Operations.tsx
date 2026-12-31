@@ -2,7 +2,6 @@
 import {useEffect, useState} from "react"
 import {RefreshCw} from "lucide-react"
 import type {connect, Snapshot} from "./api"
-import {GoogleLogin} from "./GoogleLogin"
 import {Trend} from "./charts"
 import "./operations.css"
 
@@ -31,12 +30,11 @@ export function useFeed<T>(fetcher:()=>Promise<T>, delay:number, revision=0, lim
 export function Instances({api}:Props){
  const [revision,refresh]=useState(0)
  return <div className="ops"><div className="op-row"><h1>算力实例</h1><button onClick={()=>refresh(n=>n+1)}><RefreshCw size={14}/> 刷新状态</button></div>
-  <GoogleLogin api={api} revision={revision}/>
  </div>
 }
 const groups={scheduler:"调度",kv:"KV 缓存",hardware:"硬件与 CU"}
 const sceneNames:Record<string,string>={default:"默认场景",agents10:"多路智能体",code:"代码",general:"通用",defense:"防御分析",writing:"写作"}
-const metricNames:Record<string,string>={"total_tps":"总吞吐 · tok/s","c16_agg_wall_tps":"16 路总吞吐 · tok/s","c16_agg_decode_tps":"16 路解码 · tok/s","single_tps":"单路吞吐 · tok/s","ttft_p50_ms":"首字 P50 · ms","ttft_p95_ms":"首字 P95 · ms","itl_p95_ms":"词间延迟 P95 · ms","c16_itl_p95_ms":"16 路词间延迟 P95 · ms","slowest_lane_tps":"最慢路 · tok/s","lane_tps":"各路吞吐 · tok/s","batch_slots":"批处理槽位","preemptions":"抢占次数","max_context":"最大上下文","prefix_min":"最小前缀长度","c10_prefix_hit_pct":"10 路前缀命中率 · %","c16_prefix_hit_pct":"16 路前缀命中率 · %","expert_total":"专家总数","vram_expert_slots":"显存专家槽位","ram_experts_mib":"内存专家 · MiB","vram_hit_rate":"显存命中率","pcie_share":"PCIe 占比","tmpfs_gib":"内存盘 · GiB","ple_row_cache":"外表行缓存","spec_window":"推测窗口","mean_draft_len":"平均草稿长度","cu_per_hour":"消耗速率 · CU/h","cu_balance":"可用余额 · CU","vram_used_mib":"已用显存 · MiB","vram_total_mib":"显存总量 · MiB","ram_used_mib":"已用内存 · MiB","ram_total_mib":"内存总量 · MiB"}
+const metricNames:Record<string,string>={"total_tps":"总吞吐 · tok/s","c16_agg_wall_tps":"16 路总吞吐 · tok/s","c16_agg_decode_tps":"16 路解码 · tok/s","single_tps":"单路吞吐 · tok/s","ttft_p50_ms":"首字 P50 · ms","ttft_p95_ms":"首字 P95 · ms","itl_p95_ms":"词间延迟 P95 · ms","c16_itl_p95_ms":"16 路词间延迟 P95 · ms","slowest_lane_tps":"最慢路 · tok/s","lane_tps":"各路吞吐 · tok/s","batch_slots":"批处理槽位","preemptions":"抢占次数","max_context":"最大上下文","prefix_min":"最小前缀长度","c10_prefix_hit_pct":"10 路前缀命中率 · %","c16_prefix_hit_pct":"16 路前缀命中率 · %","expert_total":"专家总数","vram_expert_slots":"显存专家槽位","ram_experts_mib":"内存专家 · MiB","vram_hit_rate":"显存命中率","pcie_share":"PCIe 占比","ple_row_cache":"外表行缓存","spec_window":"推测窗口","mean_draft_len":"平均草稿长度","cu_per_hour":"消耗速率 · CU/h","cu_balance":"可用余额 · CU","vram_used_mib":"已用显存 · MiB","vram_total_mib":"显存总量 · MiB","ram_used_mib":"已用内存 · MiB","ram_total_mib":"内存总量 · MiB"}
 export function Observability({api}:Props){
   const [revision,refresh]=useState(0)
   const [busy,setBusy]=useState(false)

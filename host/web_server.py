@@ -108,7 +108,6 @@ def make_handler(host: PluginHost) -> type[BaseHTTPRequestHandler]:
                 return
 
             routes = {
-                "/api/deploy": ("deploy-basalt", "plan_deploy"),
                 **{f"/api/autotune/{name}": ("autotune-experts", name)
                    for name in ("plan", "approve", "commit", "rollback")},
             }

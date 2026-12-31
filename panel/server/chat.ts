@@ -1,19 +1,17 @@
-import {legacy} from "./tunnel.js";
 // SPDX-License-Identifier: MPL-2.0
 import {catalog} from "./catalog.js";
 import type {FastifyInstance} from "fastify";
 import {generationTimeout,bodyLimit} from "./gateway-limits.js";
 import {Readable} from "node:stream";
 import {z} from "zod";
-import {reasoningFor,activeModels,modelReady} from "./models.js";
+import {reasoningFor,modelReady} from "./models.js";
 
 const chat=z.strictObject({reasoning_effort:z.string().max(32).optional(),model:z.string().min(1).optional(),messages:z.array(z.strictObject({
   role:z.enum(["user","assistant"]),content:z.string().trim().min(1).max(bodyLimit)
 })).min(1).max(1024)}).refine(v=>v.messages.length%2===1 && v.messages.every((m,i)=>m.role===(i%2?"assistant":"user")));
 
-export function registerChat(api:FastifyInstance, transport:typeof fetch=fetch,
-  getModels:()=>Promise<string[]> = activeModels,registry=catalog(undefined,getModels)){
-  const base=legacy;
+export function registerChat(api:FastifyInstance, transport:typeof fetch,
+  getModels:()=>Promise<string[]> ,registry=catalog(undefined,getModels,transport)){
   let inFlight=0;
   api.get("/chat/status",async()=>{
     try{
@@ -37,7 +35,7 @@ export function registerChat(api:FastifyInstance, transport:typeof fetch=fetch,
       const model=requested??models[0];
       const resolved=await registry.resolve(model);if(!resolved)return reply.code(400).send({error:"所选模型不可用"});
       if(reasoning_effort!==undefined&&!resolved.reasoning?.supported_efforts.includes(reasoning_effort))return reply.code(400).send({error:"不支持该思考强度"});
-      const r=await transport(base+"/v1/chat/completions",{method:"POST",redirect:"error",
+      const r=await transport("/v1/chat/completions",{method:"POST",redirect:"error",
         headers:{"Content-Type":"application/json","Accept":"text/event-stream"},
         body:JSON.stringify({model,messages,reasoning_effort,stream:true,stream_options:{include_usage:true}}),
         signal:AbortSignal.any([abort.signal,AbortSignal.timeout(generationTimeout())])});

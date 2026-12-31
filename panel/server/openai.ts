@@ -1,12 +1,11 @@
-import {legacy} from "./tunnel.js";
 // SPDX-License-Identifier: MPL-2.0
 import {catalog} from "./catalog.js";
 import type {FastifyInstance,FastifyRequest,FastifyReply} from "fastify";
 import {Readable} from "node:stream";
 import {z} from "zod";
 
-import {reasoningFor,activeModels} from "./models.js";
-const endpoint=legacy+"/v1/chat/completions";
+import {reasoningFor} from "./models.js";
+const endpoint="/v1/chat/completions";
 import {generationTimeout,bodyLimit,outputLimit,Slots} from "./gateway-limits.js";
 const limit=z.int().min(1).max(outputLimit);
 const name=z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
@@ -89,7 +88,7 @@ function fail(reply:FastifyReply,status:number,type:string,message:string){
 export function registerOpenAI(app:FastifyInstance,accounts:{
   key(req:FastifyRequest):{id:number}|null|Promise<{id:number}|null>;
   record(keyId:number,tokens:number):void|Promise<void>;
-},registry=catalog(),monitor?:import("./monitor.js").Monitor,slots=new Slots()){
+},registry:ReturnType<typeof catalog>,monitor?:import("./monitor.js").Monitor,slots=new Slots()){
   const keys=new WeakMap<FastifyRequest,number>();
 
   const hits=new Map<number,number>();
@@ -111,7 +110,7 @@ export function registerOpenAI(app:FastifyInstance,accounts:{
   app.post("/v1/chat/completions",{onRequest:authorize,bodyLimit},async(req,reply)=>{
     const parsed=completion.safeParse(req.body);
     if(!parsed.success)return fail(reply,400,"invalid_request_error","Invalid model, messages or generation parameters");
-    const models=await activeModels();
+    const models=await registry.list();
     if(reply.raw.destroyed)return;
     if(!models.length)return fail(reply,503,"server_error","Model unavailable");
     const target=await registry.resolve(parsed.data.model);

@@ -20,17 +20,17 @@ class TestBuiltInPlugins(unittest.TestCase):
         self.host = PluginHost()
         self.loaded = self.host.load_plugins_from_dir(PLUGINS_DIR)
 
-    def test_all_six_plugins_load_active_with_valid_views(self) -> None:
+    def test_all_five_plugins_load_active_with_valid_views(self) -> None:
         ids = {p["id"] for p in self.loaded}
         self.assertEqual(
             ids,
-            {"colab-auth", "colab-single-rollover", "deploy-basalt", "deploy-llamacpp", "eval-telemetry", "autotune-experts"},
+            {"colab-auth", "colab-single-rollover", "deploy-llamacpp", "eval-telemetry", "autotune-experts"},
         )
         for p in self.loaded:
             self.assertEqual(p["status"], "active", p)
 
         views = self.host.render_views()
-        self.assertEqual(len(views), 6)
+        self.assertEqual(len(views), 5)
         for v in views:
             self.assertTrue(v["valid"], f"{v['plugin_id']}/{v['panel_id']}: {v['errors']}")
 
@@ -73,12 +73,7 @@ class TestBuiltInPlugins(unittest.TestCase):
         self.assertEqual(r3["result"]["rollovers_completed"], 1)
         self.assertTrue(any("colab stop" in c for c in r3["result"]["suggested_commands_dry_run"]))
 
-    def test_deploy_basalt_and_llamacpp_dry_run_plans(self) -> None:
-        r_b = self.host.invoke_action("deploy-basalt", "plan_deploy", {"sku": "G4", "pack": "stq-1.75bpw", "profile": "single-stream"})
-        self.assertTrue(r_b["ok"], r_b)
-        self.assertFalse(r_b["result"]["paid_actions_executed"])
-        self.assertEqual(len(r_b["result"]["cold_start_stages"]), 5)
-
+    def test_llamacpp_dry_run_plans(self) -> None:
         r_l = self.host.invoke_action("deploy-llamacpp", "plan_deploy", {"sku": "A100", "engine": "llama"})
         self.assertTrue(r_l["ok"], r_l)
         self.assertEqual(r_l["result"]["mode"], "OFFLINE_PREVIEW_ONLY")
@@ -100,7 +95,7 @@ class TestBuiltInPlugins(unittest.TestCase):
         self.assertEqual(r_ev["result"]["measured_defense_delta"], "NA")
 
         # Hot reload every built-in plugin cleanly
-        for pid in ("colab-auth", "colab-single-rollover", "deploy-basalt", "deploy-llamacpp", "eval-telemetry", "autotune-experts"):
+        for pid in ("colab-auth", "colab-single-rollover", "deploy-llamacpp", "eval-telemetry", "autotune-experts"):
             reloaded = self.host.reload_plugin(pid)
             self.assertEqual(reloaded["status"], "active", pid)
 
