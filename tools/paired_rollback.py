@@ -38,6 +38,23 @@ def verify(pair, source=False):
         if not path.is_absolute():
             raise ValueError(f"invalid weight: {path}")
         require_file(path)
+    return manifest
+
+
+def release_id(args, manifest):
+    declared = manifest.get("release_id")
+    supplied = getattr(args, "release_id", None)
+    if supplied is not None and declared is not None and supplied != declared:
+        raise ValueError("release ID mismatch")
+    value = supplied if supplied is not None else declared
+    if value is not None:
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError("invalid release ID")
+        return value
+    # Legacy callers can replace the engine in place. Never scan weight files.
+    st = args.engine.stat()
+    key = [st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, manifest]
+    return "local:" + str(uuid.uuid5(uuid.NAMESPACE_URL, json.dumps(key, sort_keys=True)))
 
 
 def atomic_write(path, writer):
@@ -77,10 +94,14 @@ def run(a):
             target = state["prev"]
             verify(target)
         else:
+            source = dict(engine={"source": str(a.engine)}, manifest={"source": str(a.manifest)}, layout=a.layout)
+            identity = release_id(a, verify(source, source=True))
+            if current and current["layout"] == a.layout and current.get("release_id") == identity:
+                verify(current)
+                return state
             root = db.parent / "release-archive" / uuid.uuid4().hex
             target = dict(engine=snapshot(a.engine, root / "engine"), manifest=snapshot(a.manifest, root / "manifest"),
-                          layout=a.layout)
-            verify(target, source=True)
+                          layout=a.layout, release_id=identity)
             if not a.dry_run:
                 archive(target["engine"])
                 archive(target["manifest"])
@@ -102,6 +123,7 @@ def main():
     register.add_argument("--engine", type=Path, required=True)
     register.add_argument("--layout", required=True)
     register.add_argument("--manifest", type=Path, required=True)
+    register.add_argument("--release-id", help="Stable build ID; defaults to manifest release_id or local file metadata")
     for command in (register, commands.add_parser("rollback")):
         command.add_argument("--dry-run", action="store_true")
     print(json.dumps(run(parser.parse_args()), indent=2))

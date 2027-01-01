@@ -110,6 +110,38 @@ class Rollback(Offline):
             args = ["archive", "--engine", "engine", "--manifest", "manifest", "--layout", version]
             self.cli(*args)
 
+    def archive_current(self, *extra, code=0):
+        return self.cli("archive", "--engine", "engine", "--manifest", "manifest",
+                        "--layout", "v9", *extra, code=code)
+
+    def test_repeat_preserves_previous(self):
+        before = self.db.read_bytes()
+        inode = self.db.stat().st_ino
+        archives = self.root / "release-archive"
+        entries = set(archives.iterdir())
+        self.assertEqual(json.loads(self.archive_current("--dry-run")), json.loads(before))
+        self.assertEqual(json.loads(self.archive_current()), json.loads(before))
+        self.assertEqual(self.db.read_bytes(), before)
+        self.assertEqual(self.db.stat().st_ino, inode)
+        self.assertEqual(set(archives.iterdir()), entries)
+        self.assertEqual(json.loads(self.cli("rollback"))["active"]["layout"], "v8")
+
+    def test_declared_id_survives_restaging(self):
+        state = json.loads(self.archive_current("--release-id", "build-10"))
+        manifest = self.root / "manifest"
+        manifest.write_text(json.dumps(dict(json.loads(manifest.read_text()), release_id="build-10")))
+        (self.root / "engine").touch()
+        self.assertEqual(json.loads(self.archive_current()), state)
+        self.archive_current("--release-id", "other", code=1)
+        self.assertEqual(json.loads(self.db.read_bytes()), state)
+
+    def test_replaced_engine_same_layout(self):
+        before = json.loads(self.db.read_bytes())
+        (self.root / "engine").write_text("engine-v9-new")
+        after = json.loads(self.archive_current())
+        self.assertNotEqual(after["active"]["release_id"], before["active"]["release_id"])
+        self.assertEqual(after["prev"], before["active"])
+
     def test_dry_and_swap(self):
         before = self.db.read_bytes()
         self.cli("rollback", "--dry-run")
