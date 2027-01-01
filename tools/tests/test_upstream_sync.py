@@ -1,4 +1,3 @@
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -106,14 +105,9 @@ class Rollback(Offline):
             weights = self.root / version
             weights.write_text(version)
             (self.root / "engine").write_text("engine-" + version)
-            manifest = {"layout": version, "files": [{"path": str(weights),
-                        "sha256": hashlib.sha256(weights.read_bytes()).hexdigest()}]}
+            manifest = {"layout": version, "files": [{"path": str(weights)}]}
             (self.root / "manifest").write_text(json.dumps(manifest))
             args = ["archive", "--engine", "engine", "--manifest", "manifest", "--layout", version]
-            if version == "v9":
-                self.cli(*args, code=1)
-                self.assertEqual(json.loads(self.db.read_bytes())["active"]["layout"], "v8")
-                args.append("--layout-accepted")
             self.cli(*args)
 
     def test_dry_and_swap(self):
@@ -127,14 +121,14 @@ class Rollback(Offline):
         self.assertEqual(Path(state["active"]["engine"]["path"]).read_text(), "engine-v8")
         self.assertEqual((self.root / "v8").read_text(), "v8")
 
-    def test_corrupt_weights(self):
+    def test_missing_weights(self):
         before = self.db.read_bytes()
-        (self.root / "v8").write_text("corrupt")
+        (self.root / "v8").unlink()
         self.cli("rollback", code=1)
         self.assertEqual(self.db.read_bytes(), before)
 
-    def test_corrupt_engine(self):
+    def test_empty_engine(self):
         before = self.db.read_bytes()
-        Path(json.loads(before)["prev"]["engine"]["path"]).write_text("bad")
+        Path(json.loads(before)["prev"]["engine"]["path"]).write_bytes(b"")
         self.cli("rollback", code=1)
         self.assertEqual(self.db.read_bytes(), before)

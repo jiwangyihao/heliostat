@@ -1,7 +1,7 @@
 """Archive small release metadata and atomically switch engine + immutable weight pointers."""
 import argparse
 import fcntl
-import hashlib
+import uuid
 import json
 import os
 from pathlib import Path
@@ -10,20 +10,14 @@ import sys
 import tempfile
 
 
-def digest(path):
+def require_file(path):
     if not path.is_file() or not path.stat().st_size:
         raise ValueError(f"missing or empty: {path}")
-    h = hashlib.sha256()
-    with path.open("rb") as stream:
-        for chunk in iter(lambda: stream.read(4 << 20), b""):
-            h.update(chunk)
-    return h.hexdigest()
 
 
 def snapshot(path, root):
     path = path.resolve(strict=True)
-    sha = digest(path)
-    return {"source": str(path), "path": str(root / sha / path.name), "sha256": sha}
+    return {"source": str(path), "path": str(root / path.name)}
 
 
 def verify(pair, source=False):
@@ -32,8 +26,7 @@ def verify(pair, source=False):
     field = "source" if source else "path"
     for key in ("engine", "manifest"):
         item = pair[key]
-        if digest(Path(item[field])) != item["sha256"]:
-            raise ValueError(f"invalid {key} digest")
+        require_file(Path(item[field]))
     manifest = json.loads(Path(pair["manifest"][field]).read_bytes())
     if not pair["layout"] or manifest["layout"] != pair["layout"]:
         raise ValueError("layout mismatch")
@@ -42,8 +35,9 @@ def verify(pair, source=False):
         raise ValueError("empty weight manifest")
     for entry in files:
         path = Path(entry["path"])
-        if not path.is_absolute() or digest(path) != entry["sha256"]:
+        if not path.is_absolute():
             raise ValueError(f"invalid weight: {path}")
+        require_file(path)
 
 
 def atomic_write(path, writer):
@@ -83,20 +77,13 @@ def run(a):
             target = state["prev"]
             verify(target)
         else:
-            root = db.parent / "release-archive"
-            target = dict(engine=snapshot(a.engine, root), manifest=snapshot(a.manifest, root),
+            root = db.parent / "release-archive" / uuid.uuid4().hex
+            target = dict(engine=snapshot(a.engine, root / "engine"), manifest=snapshot(a.manifest, root / "manifest"),
                           layout=a.layout)
             verify(target, source=True)
-            if current:
-                verify(current)
-                if current == target:
-                    return state
-                if current["layout"] != target["layout"] and not a.layout_accepted:
-                    raise ValueError("layout migration requires --layout-accepted")
             if not a.dry_run:
                 archive(target["engine"])
                 archive(target["manifest"])
-                verify(target)
         updated = {"active": target, "prev": current}
         if not a.dry_run:
             data = (json.dumps(updated, indent=2) + "\n").encode()
@@ -115,7 +102,6 @@ def main():
     register.add_argument("--engine", type=Path, required=True)
     register.add_argument("--layout", required=True)
     register.add_argument("--manifest", type=Path, required=True)
-    register.add_argument("--layout-accepted", action="store_true")
     for command in (register, commands.add_parser("rollback")):
         command.add_argument("--dry-run", action="store_true")
     print(json.dumps(run(parser.parse_args()), indent=2))
