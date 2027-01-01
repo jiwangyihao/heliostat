@@ -11,7 +11,7 @@ class Fake(Colab):
         self.live = set()
         self.deploys = 0
 
-    def execute(self, session, source):
+    def execute(self, session, source, *, timeout=None):
         compile(source, "remote", "exec")
         if "chat/completions" in source:
             return {"session": session, "usage": {"completion_tokens": 7}}
@@ -54,6 +54,15 @@ class PanelTests(unittest.TestCase):
         event = dispatch(self.host, "/status", {})["events"][0]
         self.assertEqual(event["tokens"], 7)
         self.assertNotIn("hello", str(event))
+
+    def test_chat_timeouts(self):
+        from .plugins import Runtime
+        def run(args, **kw):
+            self.assertEqual(args[-2:], ["--timeout", "14400"])
+            self.assertEqual(kw["timeout"], 14400)
+            self.assertIn("timeout=14400", kw["input"])
+            return SimpleNamespace(stdout="PANEL_RESULT:true")
+        self.assertTrue(Runtime(None).chat(Colab(run), "a", {}))
 
     def test_cli(self):
         calls = []

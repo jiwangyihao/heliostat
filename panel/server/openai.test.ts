@@ -132,6 +132,10 @@ test("model discovery is shared, bounded and never falls back to a fake model",a
   const updated=(await list()).json().data[0];assert.deepEqual([updated.context_length,updated.context_window,updated.max_context,updated.meta.n_ctx,updated.top_provider.context_length],Array(5).fill(1048576));
   assert.equal(updated.max_output_tokens,262144);assert.equal(updated.top_provider.max_completion_tokens,262144);assert.equal(updated.max_completion_tokens,262144);
 });
+test("short output budgets still allow four hours for long prefill",async()=>{
+ const {generationTimeout}=await import("./gateway-limits.js");
+ for(const budget of [undefined,0,1,64,2047,2048,2049,262144])assert.equal(generationTimeout(budget),14_400_000);
+});
 test("4 requests per key, 16 overall and release once",async()=>{
  const {Slots}=await import("./gateway-limits.js");const s=new Slots();
  const release=Array.from({length:16},(_,i)=>s.acquire(Math.floor(i/4)));

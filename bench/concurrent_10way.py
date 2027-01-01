@@ -160,7 +160,7 @@ def main():
     p.add_argument("--long-prompt", type=Path)
     p.add_argument("--long-tokens", type=int, default=32768)
     p.add_argument("--max-tokens", type=int, default=256)
-    p.add_argument("--timeout", type=float, default=300)
+    p.add_argument("--timeout", type=float, default=4 * 60 * 60)
     p.add_argument("--token-events", action="store_true")
     p.add_argument("--trace", type=Path)
     p.add_argument("--output", type=Path, required=True)

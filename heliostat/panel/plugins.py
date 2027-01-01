@@ -7,6 +7,8 @@ from collections import deque
 from threading import Lock
 from .host import Plugin, Manifest
 
+GENERATION_SECONDS = 4 * 60 * 60
+
 
 class Colab(Plugin):
     manifest = Manifest("plugin-colab-auth", "auth", "1")
@@ -14,17 +16,20 @@ class Colab(Plugin):
     def __init__(self, run=subprocess.run):
         self.run = run
 
-    def call(self, args, source=""):
+    def call(self, args, source="", *, timeout=600):
         return self.run(["colab", *args], input=source, capture_output=True, text=True,
-                        check=True, timeout=600).stdout
+                        check=True, timeout=timeout).stdout
 
     def usage(self):
         return self.call(["usage"])
 
-    def execute(self, session, source):
+    def execute(self, session, source, *, timeout=None):
         if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", session) or session.startswith("-"):
             raise ValueError("invalid session")
-        text = self.call(["exec", "-s", session], source)
+        args = ["exec", "-s", session]
+        if timeout is not None:
+            args.extend(["--timeout", str(timeout)])
+        text = self.call(args, source, timeout=timeout or 600)
         for line in reversed(text.splitlines()):
             if line.startswith("PANEL_RESULT:"):
                 return json.loads(line.partition(":")[2])
@@ -86,5 +91,5 @@ class Runtime(Plugin):
         source = ("import base64, json, urllib.request as u\n"
                   f"_request=u.Request('http://127.0.0.1:8189/v1/chat/completions',base64.b64decode({data!r}),"
                   "{'Content-Type':'application/json'})\n"
-                  "with u.urlopen(_request,timeout=300) as r: print('PANEL_RESULT:'+json.dumps(json.load(r)))")
-        return auth.execute(session, source)
+                  f"with u.urlopen(_request,timeout={GENERATION_SECONDS}) as r: print('PANEL_RESULT:'+json.dumps(json.load(r)))")
+        return auth.execute(session, source, timeout=GENERATION_SECONDS)

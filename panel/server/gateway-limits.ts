@@ -9,4 +9,5 @@ export class Slots {
    if(left)this.counts.set(id,left);else this.counts.delete(id);};
  }
 }
-export const generationTimeout=(budget?:unknown)=>typeof budget==="number"&&budget<=2048?300000:4*60*60*1000;
+// Output budget does not bound queue time or uncached prefill.
+export const generationTimeout=(_budget?:unknown)=>4*60*60*1000;

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 import {z} from "zod";
+import {Agent} from "undici";
+import {generationTimeout} from "./gateway-limits.js";
 import type {Store} from "./store.js";
 import type {FastifyInstance} from "fastify";
 
@@ -14,7 +16,13 @@ const same=(a:Target|null,b:Target|null)=>a?.localPort===b?.localPort && a?.inst
 const key="inference-tunnel";
 export const local=(port:number)=>`http://127.0.0.1:${port}`;
 
-export async function tunnels(store:Pick<Store,"getState"|"setState">,{compute:host,model}:Supervisor,send:typeof fetch=fetch){
+// Node fetch otherwise applies its own 300s header and body idle deadlines.
+const inferenceAgent=new Agent({headersTimeout:generationTimeout(),bodyTimeout:generationTimeout()});
+const forward:typeof fetch=(input,init)=>{
+  const options=init?.method==="POST"?{...init,dispatcher:inferenceAgent}:init;
+  return fetch(input,options);
+};
+export async function tunnels(store:Pick<Store,"getState"|"setState">,{compute:host,model}:Supervisor,send:typeof fetch=forward){
   const saved=await store.getState(key);
   let s=state.parse(saved??{desired:host.initial??null,active:null,retiring:[]});
   if(!saved&&host.initial)await store.setState(key,s);
